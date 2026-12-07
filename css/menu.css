@@ -598,3 +598,4 @@
 .banned { text-align: center; } .ban-ic { font-size: 64px; } .ban-reason { padding: 10px; border-radius: 12px; background: rgba(0,0,0,.25); font-weight: 900; }
 .legal-links { margin-top: 14px; text-align: center; font-size: 13px; opacity: .85; } .legal-links a { color: #fff6c0; }
 .in-discord .legal-links, .in-discord #btnMusic, .in-discord .login-pill { display: none !important; }
+.in-discord .google-btn, .in-discord .acct.out { display: none !important; }

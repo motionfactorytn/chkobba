@@ -148,14 +148,15 @@
 </div>
 
 <script src="js/config.js"></script>
+<!-- Libraries from public CDNs (normal web / itch.io). Inside Discord these are blocked, and the block below loads them through Discord's proxy. -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-  /* Libraries come from public CDNs; inside a Discord Activity they must go through Discord's proxy. */
-  (function () {
-    var d = window.IN_DISCORD;
-    var unpkg = d ? '/.proxy/unpkg' : 'https://unpkg.com', jsd = d ? '/.proxy/jsdelivr' : 'https://cdn.jsdelivr.net';
-    document.write('<script src="' + unpkg + '/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
-    document.write('<script src="' + jsd + '/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>');
-  })();
+  if (window.IN_DISCORD) {
+    if (typeof Peer === 'undefined') document.write('<script src="/.proxy/unpkg/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
+    if (!window.supabase) document.write('<script src="/.proxy/jsdelivr/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>');
+    document.write('<script src="js/vendor/discord-sdk.js"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
+  }
 </script>
 <script src="js/i18n.js"></script>
 <script src="js/cards.js"></script>

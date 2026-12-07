@@ -55,7 +55,7 @@
     }
     if (user && user.id === u.id) return;
     var md = u.user_metadata || {};
-    user = { id: u.id, name: md.full_name || md.name || (u.email || '').split('@')[0], avatar: md.avatar_url || md.picture || '', email: u.email };
+    user = { id: u.id, name: md.full_name || md.name || (u.email || '').split('@')[0], avatar: img(md.avatar_url || md.picture || ''), email: /@discord\.motionfactory$/.test(u.email || '') ? 'Discord' : u.email };
     if (window.Social) Social.setCloud(Cloud);
     emit();
     loadPlayer().then(function () { emit(); rpc('chk_ping').catch(function () {}); });
@@ -75,6 +75,37 @@
     });
   }
 
+  /* ---------- Discord Activity login ----------
+     Discord SDK → one-time code → our Edge Function "discord-auth" (holds the secret) → Supabase session.
+     Same email as a Google account = same Motion Factory account. */
+  var discordSdk = null;
+  function discordLogin(haveSession) {
+    if (!window.DiscordSDK || !cfg.discordClientId) return;
+    try { discordSdk = discordSdk || new window.DiscordSDK(cfg.discordClientId); } catch (e) { console.warn(e); return; }
+    discordSdk.ready().then(function () {
+      if (haveSession) return; // already signed in on this device
+      return discordSdk.commands.authorize({
+        client_id: cfg.discordClientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify', 'email']
+      }).then(function (res) {
+        return fetch(cfg.supabaseUrl + '/functions/v1/discord-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseAnonKey },
+          body: JSON.stringify({ code: res.code })
+        }).then(function (r) { return r.json(); });
+      }).then(function (data) {
+        if (!data || !data.access_token) throw new Error((data && (data.detail || data.error)) || 'discord-auth failed');
+        if (data.discord_access_token) discordSdk.commands.authenticate({ access_token: data.discord_access_token }).catch(function () {});
+        return sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+      }).then(function (r) { if (r && r.data) onSession(r.data.session); });
+    }).catch(function (e) { console.warn('Discord login failed', e); if (window.App) App.toast(t('loginFailed')); });
+  }
+
+  // Inside Discord, outside images (profile pictures) must go through Discord's proxy too.
+  function img(u) {
+    if (!u || !window.IN_DISCORD) return u || '';
+    return u.replace('https://cdn.discordapp.com/', '/.proxy/discordcdn/').replace(/^https:\/\/lh3\.googleusercontent\.com\//, '/.proxy/googleusercontent/');
+  }
+
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || !e.data || e.data.type !== 'chkobba-auth' || !sb) return;
     if (e.data.access_token) {
@@ -88,14 +119,17 @@
     enabled: false,
     init: function () {
       if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase || !window.supabase.createClient) return;
-      // Discord Activities can't open the Google popup: play there without an account (Discord login comes later).
-      if (window.IN_DISCORD) return;
       Cloud.enabled = true;
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
         auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'chkobba.auth' }
       });
-      sb.auth.getSession().then(function (r) { onSession(r.data && r.data.session); });
       sb.auth.onAuthStateChange(function (_ev, session) { onSession(session); });
+      sb.auth.getSession().then(function (r) {
+        var s = r.data && r.data.session;
+        onSession(s);
+        // Inside Discord there is no Google popup: sign in with the player's Discord account automatically.
+        if (window.IN_DISCORD) discordLogin(!!s);
+      });
       // tidy the URL after a full-page redirect login
       if (/access_token=/.test(location.hash)) setTimeout(function () { history.replaceState(null, '', location.pathname + location.search); }, 1500);
     },
@@ -110,7 +144,7 @@
     equip: function (table, back) { return rpc('chk_equip', { p_table: table, p_back: back }).then(apply); },
     earn: function (reason) { return rpc('chk_earn', { p_reason: reason }); },
     match: function (won, chk) { return rpc('chk_match', { p_won: !!won, p_chk: chk || 0 }).then(apply); },
-    top: function () { return rpc('chk_top'); }
+    top: function () { return rpc('chk_top').then(function (rows) { (rows || []).forEach(function (r) { r.avatar = img(r.avatar); }); return rows; }); }
   };
   window.Cloud = Cloud;
 })();
