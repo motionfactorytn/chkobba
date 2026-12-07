@@ -599,3 +599,7 @@
 .legal-links { margin-top: 14px; text-align: center; font-size: 13px; opacity: .85; } .legal-links a { color: #fff6c0; }
 .in-discord .legal-links, .in-discord #btnMusic, .in-discord .login-pill { display: none !important; }
 .in-discord .google-btn, .in-discord .acct.out { display: none !important; }
+.discord-btn { width: 100%; height: 52px; margin-top: 10px; border-radius: 14px; background: #5865f2; color: #fff; font-weight: 900; font-size: 16px; box-shadow: 0 4px 0 #3c45a5; }
+.discord-btn[disabled] { opacity: .6; }
+.dbg { margin: 10px 0 0; padding: 8px 10px; max-height: 150px; overflow: auto; border-radius: 10px; background: rgba(0,0,0,.35); color: #cfe; font: 12px/1.4 Consolas, monospace; text-align: left; direction: ltr; white-space: pre-wrap; }
+.in-discord .acct.out { display: flex !important; }

@@ -175,6 +175,11 @@
       : u ? '<div class="acct"><img class="g-avatar" alt="" referrerpolicy="no-referrer" src="' + esc(u.avatar || '') + '"><div><b>' + esc(u.name || '') + '</b><small>' + esc(u.email || '') + '</small><small class="mf">Motion Factory ✓</small></div>' +
             '<button class="btn ghost small" id="btnLogout" type="button">' + t('signOut') + '</button></div>'
         : '<div class="acct out"><p>' + t('signInWhy') + '</p>' + googleButton() + '</div>';
+    // Inside Discord: a manual "sign in with Discord" button + the login log (Discord has no developer console)
+    if (window.IN_DISCORD && window.Cloud && !u) {
+      acct = '<div class="acct out"><p>' + t('signInWhy') + '</p><button class="discord-btn" id="btnDiscord" type="button">' + t('signInDiscord') + '</button>' +
+        '<pre class="dbg" id="dbgLog">' + esc((Cloud.debugLog() || []).join('\n') || '—') + '</pre></div>';
+    }
     var html = '<h2 class="outline">' + t('profile') + '</h2>' + acct +
       (u ? '' : '<div class="profile-head"><span class="avatar big" id="profAv">' + esc(nm.charAt(0).toUpperCase()) + '</span></div>') +
       '<div class="band slim"><label>' + t('yourName') + '</label><input class="input" id="setName" maxlength="16" value="' + esc(S.name) + '"></div>' +
@@ -193,6 +198,12 @@
           var av = sh.querySelector('#profAv'); if (av) av.textContent = (S.name || playerName()).charAt(0).toUpperCase();
         };
         wireGoogle(sh);
+        var db = sh.querySelector('#btnDiscord');
+        if (db) db.onclick = function () {
+          Sfx.click(); db.disabled = true;
+          var timer = setInterval(function () { var l = sh.querySelector('#dbgLog'); if (l) l.textContent = Cloud.debugLog().join('\n'); }, 500);
+          Cloud.discordSignIn().then(function () { setTimeout(function () { clearInterval(timer); db.disabled = false; }, 1500); });
+        };
         var lo = sh.querySelector('#btnLogout');
         if (lo) lo.onclick = function () { Sfx.click(); Cloud.signOut().then(function () { location.reload(); }); };
       }

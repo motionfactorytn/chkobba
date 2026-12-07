@@ -78,26 +78,43 @@
   /* ---------- Discord Activity login ----------
      Discord SDK → one-time code → our Edge Function "discord-auth" (holds the secret) → Supabase session.
      Same email as a Google account = same Motion Factory account. */
-  var discordSdk = null;
-  function discordLogin(haveSession) {
-    if (!window.DiscordSDK || !cfg.discordClientId) return;
-    try { discordSdk = discordSdk || new window.DiscordSDK(cfg.discordClientId); } catch (e) { console.warn(e); return; }
-    discordSdk.ready().then(function () {
-      if (haveSession) return; // already signed in on this device
+  var discordSdk = null, sdkReady = null, dlog = [];
+  // Small step-by-step log shown in the profile inside Discord (Discord has no developer console).
+  function dbg(msg) {
+    var d = new Date();
+    dlog.push(('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2) + ' ' + msg);
+    if (dlog.length > 14) dlog.shift();
+    console.log('[discord]', msg);
+  }
+  function errMsg(e) { return (e && (e.message || e.error || e.code)) ? String(e.message || e.error || e.code) : JSON.stringify(e); }
+
+  function discordLogin(haveSession, manual) {
+    if (!window.DiscordSDK) { dbg('SDK not loaded'); return Promise.resolve(); }
+    if (!sb) { dbg('Supabase lib not loaded'); return Promise.resolve(); }
+    try { discordSdk = discordSdk || new window.DiscordSDK(cfg.discordClientId); }
+    catch (e) { dbg('SDK init error: ' + errMsg(e)); return Promise.resolve(); }
+    if (!sdkReady) { dbg('waiting for Discord…'); sdkReady = discordSdk.ready().then(function () { dbg('Discord ready'); }); }
+    return sdkReady.then(function () {
+      if (haveSession && !manual) { dbg('already signed in'); return; }
+      dbg('asking permission…');
       return discordSdk.commands.authorize({
         client_id: cfg.discordClientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify', 'email']
       }).then(function (res) {
+        dbg('got code, contacting server…');
         return fetch(cfg.supabaseUrl + '/functions/v1/discord-auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseAnonKey },
           body: JSON.stringify({ code: res.code })
-        }).then(function (r) { return r.json(); });
+        }).then(function (r) { dbg('server answered ' + r.status); return r.json(); });
       }).then(function (data) {
-        if (!data || !data.access_token) throw new Error((data && (data.detail || data.error)) || 'discord-auth failed');
-        if (data.discord_access_token) discordSdk.commands.authenticate({ access_token: data.discord_access_token }).catch(function () {});
+        if (!data || !data.access_token) throw new Error((data && (JSON.stringify(data.detail || '') + ' ' + (data.error || ''))) || 'discord-auth failed');
+        if (data.discord_access_token) discordSdk.commands.authenticate({ access_token: data.discord_access_token }).catch(function (e) { dbg('authenticate: ' + errMsg(e)); });
         return sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
-      }).then(function (r) { if (r && r.data) onSession(r.data.session); });
-    }).catch(function (e) { console.warn('Discord login failed', e); if (window.App) App.toast(t('loginFailed')); });
+      }).then(function (r) {
+        if (r && r.error) throw r.error;
+        dbg('signed in ✓'); if (r && r.data) onSession(r.data.session);
+      });
+    }).catch(function (e) { dbg('FAILED: ' + errMsg(e)); if (window.App) App.toast(t('loginFailed')); });
   }
 
   // Inside Discord, outside images (profile pictures) must go through Discord's proxy too.
@@ -118,6 +135,7 @@
   var Cloud = {
     enabled: false,
     init: function () {
+      if (window.IN_DISCORD) dbg('libs: peer=' + (typeof Peer !== 'undefined') + ' supabase=' + !!window.supabase + ' sdk=' + !!window.DiscordSDK);
       if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase || !window.supabase.createClient) return;
       Cloud.enabled = true;
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
@@ -144,6 +162,8 @@
     equip: function (table, back) { return rpc('chk_equip', { p_table: table, p_back: back }).then(apply); },
     earn: function (reason) { return rpc('chk_earn', { p_reason: reason }); },
     match: function (won, chk) { return rpc('chk_match', { p_won: !!won, p_chk: chk || 0 }).then(apply); },
+    discordSignIn: function () { return discordLogin(false, true); },
+    debugLog: function () { return dlog.slice(); },
     top: function () { return rpc('chk_top').then(function (rows) { (rows || []).forEach(function (r) { r.avatar = img(r.avatar); }); return rows; }); }
   };
   window.Cloud = Cloud;
