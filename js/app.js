@@ -1,0 +1,550 @@
+/* App shell: menu, settings, sheets, lobby and session lifecycle. */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  var ICONS = {
+    cards: '<svg viewBox="0 0 48 48" fill="none"><rect x="6" y="10" width="20" height="28" rx="4" transform="rotate(-14 16 24)" fill="currentColor" opacity=".35"/><rect x="16" y="8" width="22" height="31" rx="4" fill="currentColor"/><path d="M27 15l4 6-4 6-4-6z" fill="#fff"/></svg>',
+    friends: '<svg viewBox="0 0 48 48" fill="currentColor"><circle cx="17" cy="16" r="7"/><path d="M4 38c0-7.7 5.8-12 13-12s13 4.3 13 12z"/><circle cx="33" cy="17" r="6" opacity=".55"/><path d="M31 27c7 0 13 3.6 13 11H33c0-4.3-1.1-8-2-11z" opacity=".55"/></svg>',
+    book: '<svg viewBox="0 0 48 48" fill="currentColor"><path d="M8 9c6-2 11-1 16 3v28c-5-4-10-5-16-3z"/><path d="M40 9c-6-2-11-1-16 3v28c5-4 10-5 16-3z" opacity=".55"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/></svg>',
+    soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>',
+    soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4"/></svg>',
+    door: '<svg viewBox="0 0 64 64" fill="currentColor"><path d="M8 10l22-5v56L8 56z"/><path d="M34 8h10a4 4 0 014 4v10h-5v-9h-9zM34 51h9v-9h5v10a4 4 0 01-4 4H34z"/><path d="M40 29h14v-7l10 10-10 10v-7H40z"/></svg>',
+    shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.4 10.2a2 2 0 01-2 1.8H7.4a2 2 0 01-2-1.8z" fill="currentColor" fill-opacity=".25"/><path d="M8.5 9V7a3.5 3.5 0 017 0v2"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5V6.2l11-2.7v11.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><ellipse cx="6.5" cy="17.8" rx="3.3" ry="2.7"/><ellipse cx="17.5" cy="15" rx="3.3" ry="2.7"/></svg>',
+    smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.5 2.4 2.2 4 2.2s3-.7 4-2.2"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/></svg>'
+  };
+  var BOT_NAMES = ['Sami', 'Mounir', 'Hedi', 'Leila', 'Nour', 'Aziz', 'Salma', 'Fethi', 'Rania', 'Karim'];
+
+  /* ---------- settings ---------- */
+  var S = { name: '', lang: 'ar', sound: true, mode: 2, target: 11, level: 'normal', musicVol: 0.7, sfxVol: 0.8 };
+  function load() {
+    try { var raw = localStorage.getItem('chkobba.settings'); if (raw) Object.assign(S, JSON.parse(raw)); } catch (e) { /* ignore */ }
+  }
+  function save() { try { localStorage.setItem('chkobba.settings', JSON.stringify(S)); } catch (e) { /* ignore */ } }
+
+  /* ---------- screens ---------- */
+  function show(id) {
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('active', s.id === id); });
+  }
+
+  /* ---------- modal ---------- */
+  var modalState = {};
+  var Modal = {
+    open: function (html, o) {
+      o = o || {};
+      modalState = o;
+      var sh = $('sheet');
+      sh.className = 'sheet' + (o.wide ? ' wide' : '') + (o.cls ? ' ' + o.cls : '');
+      sh.innerHTML = (o.dismissible === false ? '' : '<button class="icon-btn sheet-close" data-close type="button">' + ICONS.close + '</button>') + html;
+      $('modal').classList.add('open');
+      sh.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { Sfx.click(); Modal.close(); }; });
+      if (o.onMount) o.onMount(sh);
+    },
+    close: function () {
+      $('modal').classList.remove('open');
+      var cb = modalState.onClose; modalState = {};
+      $('sheet').innerHTML = '';
+      if (cb) cb();
+    },
+    isOpen: function () { return $('modal').classList.contains('open'); },
+    isResult: function () { return Modal.isOpen() && !!modalState.result; }
+  };
+  window.Modal = Modal;
+
+  var toastTimer = 0;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
+  function seg(name, items, val) {
+    return '<div class="seg" data-seg="' + name + '">' + items.map(function (it) {
+      return '<button type="button" data-v="' + it.v + '" class="' + (String(it.v) === String(val) ? 'on' : '') + '"' + (it.disabled ? ' disabled' : '') + '>' + it.l + '</button>';
+    }).join('') + '</div>';
+  }
+  function wireSeg(root, name, cb) {
+    var el = root.querySelector('[data-seg="' + name + '"]');
+    if (!el) return;
+    el.querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () {
+        Sfx.click();
+        el.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        var v = b.dataset.v; cb(isNaN(+v) ? v : +v);
+      };
+    });
+  }
+  var MODE_ITEMS = function (dis1) { return [{ v: 2, l: '<bdi dir="ltr">1 vs 1</bdi>', disabled: dis1 }, { v: 4, l: '<bdi dir="ltr">2 vs 2</bdi>' }]; };
+  var TARGET_ITEMS = [{ v: 11, l: '11' }, { v: 21, l: '21' }];
+
+  /* ---------- menu ---------- */
+  function refreshMenu() {
+    $('btnLang').textContent = I18n.lang === 'ar' ? 'EN' : 'ع';
+    $('btnSoundGame').innerHTML = S.sound ? ICONS.soundOn : ICONS.soundOff;
+    Social.Wallet.refresh(); Social.Stats.refresh(); Social.Daily.refresh(); Social.Missions.refresh();
+  }
+
+  // Blurred cards scattered on a dark table, like the reference menu background.
+  function buildMenuBg() {
+    var ids = ['s1', 'h7', 'd3', 'c10', 'h1', 's6', 'd9', 'c4', 'h5', 'd1'];
+    var spots = [[4, 8, -24], [22, 70, 18], [78, 6, 28], [88, 62, -16], [40, -6, 8], [60, 78, -30], [-4, 48, 40], [96, 30, -38], [30, 34, 12], [68, 40, -8]];
+    var html = '<div class="mb-cards">' + spots.map(function (s, i) {
+      return '<img alt="" src="' + Cards.url(ids[i]) + '" style="left:' + s[0] + '%;top:' + s[1] + '%;transform:rotate(' + s[2] + 'deg)">';
+    }).join('') + '</div>';
+    document.querySelectorAll('.menu-bg').forEach(function (el) { el.innerHTML = html; });
+  }
+
+  function applyVolumes() {
+    Music.setVolume(S.musicVol); Sfx.setVolume(S.sfxVol); Social.Jukebox.setVolume(S.musicVol);
+  }
+
+  function cardRange(id, val) {
+    return '<input type="range" class="card-range ' + id + '" id="' + id + '" min="0" max="100" value="' + Math.round(val * 100) + '" style="--v:' + Math.round(val * 100) + '%">';
+  }
+
+  function openSettings() {
+    var keep = { musicVol: S.musicVol, sfxVol: S.sfxVol, lang: I18n.lang };
+    var saved = false;
+    var html = '<h2 class="outline">' + t('settingsTitle') + '</h2>' +
+      '<div class="band"><label>' + t('music') + '</label>' + cardRange('volMusic', S.musicVol) + '</div>' +
+      '<div class="band"><label>' + t('effects') + '</label>' + cardRange('volSfx', S.sfxVol) + '</div>' +
+      '<div class="band slim"><label>' + t('language') + '</label>' + seg('lang', [{ v: 'ar', l: 'العربية' }, { v: 'en', l: 'English' }], I18n.lang) + '</div>' +
+      '<div class="sheet-foot"><button class="exit-icon small" id="setCancel" type="button">' + ICONS.door + '</button>' +
+      '<button class="btn lime big" id="setSave">' + t('save') + '</button><span class="exit-spacer small"></span></div>' +
+      '<div class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">' + t('privacy') + '</a> · <a href="terms.html" target="_blank" rel="noopener">' + t('terms') + '</a></div>';
+    Modal.open(html, {
+      dismissible: false, wide: true,
+      onMount: function (sh) {
+        function wire(id, key, apply) {
+          var r = sh.querySelector('#' + id);
+          r.oninput = function () {
+            r.style.setProperty('--v', r.value + '%');
+            S[key] = r.value / 100; apply();
+          };
+          r.onchange = function () { if (key === 'sfxVol') Sfx.click(); };
+        }
+        wire('volMusic', 'musicVol', applyVolumes);
+        wire('volSfx', 'sfxVol', applyVolumes);
+        wireSeg(sh, 'lang', function (v) { I18n.set(v); refreshMenu(); GameUI.relabel(); updateModeDesc(); });
+        sh.querySelector('#setSave').onclick = function () {
+          saved = true; S.lang = I18n.lang; save(); Sfx.click(); Modal.close(); toast(t('savedOk'));
+        };
+        sh.querySelector('#setCancel').onclick = function () {
+          Sfx.click();
+          if (!saved) { S.musicVol = keep.musicVol; S.sfxVol = keep.sfxVol; applyVolumes(); if (I18n.lang !== keep.lang) setLang(keep.lang); }
+          Modal.close();
+        };
+      }
+    });
+  }
+
+  var GOOGLE_G = '<svg viewBox="0 0 48 48" width="22" height="22"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+  function googleButton() {
+    return '<button class="google-btn" id="btnGoogle" type="button">' + GOOGLE_G + '<span>' + t('signInGoogle') + '</span></button>';
+  }
+  function wireGoogle(root) {
+    var b = root.querySelector('#btnGoogle');
+    if (b) b.onclick = function () { Sfx.click(); Cloud.signIn().catch(function () { toast(t('loginFailed')); }); };
+  }
+
+  // Signed-in state on the menu: Google picture on the profile button, login invitation when signed out.
+  function refreshAccount() {
+    var u = window.Cloud && Cloud.user();
+    var pill = $('loginPill'), prof = $('btnProfile');
+    if (pill) pill.classList.toggle('show', !!(window.Cloud && Cloud.enabled && !u));
+    if (prof) prof.innerHTML = u && u.avatar ? '<img class="g-avatar" alt="" referrerpolicy="no-referrer" src="' + esc(u.avatar) + '">' : '<img src="assets/ui/smile.png" alt="">';
+    if (u && !S.name) { S.name = (u.name || '').split(' ')[0].slice(0, 16); save(); }
+    if (Modal.isOpen() && modalState.profile) openProfile();
+  }
+
+  function openProfile() {
+    var st = Social.Stats.get();
+    var nm = S.name || playerName();
+    var u = window.Cloud && Cloud.user();
+    var acct = !(window.Cloud && Cloud.enabled) ? ''
+      : u ? '<div class="acct"><img class="g-avatar" alt="" referrerpolicy="no-referrer" src="' + esc(u.avatar || '') + '"><div><b>' + esc(u.name || '') + '</b><small>' + esc(u.email || '') + '</small><small class="mf">Motion Factory ✓</small></div>' +
+            '<button class="btn ghost small" id="btnLogout" type="button">' + t('signOut') + '</button></div>'
+        : '<div class="acct out"><p>' + t('signInWhy') + '</p>' + googleButton() + '</div>';
+    var html = '<h2 class="outline">' + t('profile') + '</h2>' + acct +
+      (u ? '' : '<div class="profile-head"><span class="avatar big" id="profAv">' + esc(nm.charAt(0).toUpperCase()) + '</span></div>') +
+      '<div class="band slim"><label>' + t('yourName') + '</label><input class="input" id="setName" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      '<div class="stat-grid">' +
+      '<div><b>' + st.matches + '</b><small>' + t('statMatches') + '</small></div>' +
+      '<div><b>' + st.wins + '</b><small>' + t('statWins') + '</small></div>' +
+      '<div><b>' + st.chk + '</b><small>' + t('statChk') + '</small></div>' +
+      '<div><b>' + st.stars + '</b><small>' + t('statStars') + '</small></div></div>' +
+      '<div class="sheet-actions"><button class="btn lime" data-close>' + t('close') + '</button></div>';
+    Modal.open(html, {
+      profile: true,
+      onMount: function (sh) {
+        var inp = sh.querySelector('#setName');
+        inp.oninput = function () {
+          S.name = inp.value.trim().slice(0, 16); save();
+          var av = sh.querySelector('#profAv'); if (av) av.textContent = (S.name || playerName()).charAt(0).toUpperCase();
+        };
+        wireGoogle(sh);
+        var lo = sh.querySelector('#btnLogout');
+        if (lo) lo.onclick = function () { Sfx.click(); Cloud.signOut().then(function () { location.reload(); }); };
+      }
+    });
+  }
+
+  function openTop() {
+    var st = Social.Stats.get();
+    var signedIn = window.Cloud && Cloud.user();
+    var body = signedIn ? '<div class="top-list" id="topList"><div class="spinner"></div></div>'
+      : '<div class="top-soon"><div class="top-podium"><i>2</i><i class="first">1</i><i>3</i></div><p>' +
+        (window.Cloud && Cloud.enabled ? t('topSignIn') : t('topSoon')) + '</p>' + (window.Cloud && Cloud.enabled ? googleButton() : '') + '</div>';
+    Modal.open('<h2 class="outline">' + t('top') + '</h2>' + body +
+      '<div class="my-rank"><span class="avatar">' + esc(playerName().charAt(0).toUpperCase()) + '</span><b>' + esc(playerName()) + '</b>' +
+      '<span class="rk"><img src="assets/ui/star.png" alt="">' + st.stars + '</span></div>' +
+      '<div class="sheet-actions"><button class="btn lime" data-close>' + t('close') + '</button></div>', {
+      wide: true,
+      onMount: function (sh) {
+        wireGoogle(sh);
+        if (!signedIn) return;
+        Cloud.top().then(function (rows) {
+          var list = sh.querySelector('#topList'); if (!list) return;
+          list.innerHTML = (rows || []).map(function (r, i) {
+            var medal = ['🥇', '🥈', '🥉'][i] || (i + 1);
+            return '<div class="top-row' + (r.is_me ? ' me' : '') + '"><span class="pos">' + medal + '</span>' +
+              (r.avatar ? '<img class="g-avatar" alt="" referrerpolicy="no-referrer" src="' + esc(r.avatar) + '">' : '<span class="avatar">' + esc((r.name || '?').charAt(0).toUpperCase()) + '</span>') +
+              '<b>' + esc(r.name || '') + '</b><span class="rk"><img src="assets/ui/star.png" alt="">' + r.stars + '</span></div>';
+          }).join('') || '<p class="sheet-note">' + t('topEmpty') + '</p>';
+        }, function () { var list = sh.querySelector('#topList'); if (list) list.innerHTML = '<p class="sheet-note">' + t('serverError') + '</p>'; });
+      }
+    });
+  }
+
+  function openExit() {
+    Modal.open('<h2 class="outline">' + t('exitConfirm') + '</h2><div class="sheet-actions"><button class="btn ghost" data-close>' + t('no') + '</button><button class="btn" id="btnYesExit">' + t('yes') + '</button></div>', {
+      onMount: function (sh) {
+        sh.querySelector('#btnYesExit').onclick = function () {
+          Modal.close();
+          Music.want(false);
+          try { window.close(); } catch (e) { /* ignore */ }
+          setTimeout(function () { Music.want(true); toast(t('closeTab')); }, 400);
+        };
+      }
+    });
+  }
+
+  /* ---------- mode select ---------- */
+  var chosenMode = 'bot';
+  function updateModeDesc() {
+    var d = $('modeDesc'); if (d) d.textContent = t('md_' + chosenMode);
+    var ok = $('modeOk'); if (ok) ok.disabled = chosenMode === 'online';
+  }
+  function selectMode(m) {
+    chosenMode = m;
+    document.querySelectorAll('#modeTiles .mtile').forEach(function (b) { b.classList.toggle('sel', b.dataset.mode === m); });
+    updateModeDesc();
+  }
+  function goMode() {
+    if (chosenMode === 'bot') openSolo();
+    else if (chosenMode === 'friends') openFriend();
+    else if (chosenMode === 'shop') Social.openShop();
+  }
+
+  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); }
+  function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
+
+  function openRules() {
+    Modal.open('<h2>' + t('howTo') + '</h2><div class="rules">' + t('rulesHtml') + '</div>' +
+      '<div class="sheet-actions"><button class="btn green" data-close>' + t('close') + '</button></div>', { wide: true });
+  }
+
+  /* ---------- sessions ---------- */
+  var solo = null, room = null, guest = null;
+
+  function cleanup() {
+    GameUI.detach();
+    if (solo) { solo.destroy(); solo = null; }
+    if (room) { room.close(); room = null; }
+    if (guest) { guest.close(); guest = null; }
+  }
+
+  function toMenu() { cleanup(); if (Modal.isOpen()) Modal.close(); show('menu'); refreshMenu(); }
+
+  function playerName() { return S.name || (I18n.lang === 'ar' ? 'لاعب' : 'Player'); }
+
+  function openSolo() {
+    var html = '<h2>' + t('vsComputer') + '</h2>' +
+      '<div class="field"><label>' + t('mode') + '</label>' + seg('mode', MODE_ITEMS(false), S.mode) + '</div>' +
+      '<div class="field"><label>' + t('target') + '</label>' + seg('target', TARGET_ITEMS, S.target) + '</div>' +
+      '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
+      '<div class="sheet-actions"><button class="btn green wide" id="btnStartSolo">' + t('start') + '</button></div>';
+    Modal.open(html, {
+      onMount: function (sh) {
+        wireSeg(sh, 'mode', function (v) { S.mode = v; save(); });
+        wireSeg(sh, 'target', function (v) { S.target = v; save(); });
+        wireSeg(sh, 'level', function (v) { S.level = v; save(); });
+        sh.querySelector('#btnStartSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startSolo(); };
+      }
+    });
+  }
+
+  function startSolo() {
+    cleanup();
+    var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; });
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null }];
+    for (var i = 1; i < S.mode; i++) seats.push({ name: names[i], kind: 'bot' });
+    solo = new Session.HostGame({ mode: S.mode, target: S.target, seats: seats, level: S.level });
+    GameUI.attach(solo, { canNext: true, onLeave: toMenu });
+    show('game');
+    solo.start();
+  }
+
+  // Discord Activity: everyone in the same voice channel shares Discord's instance_id → same room code.
+  function discordRoomCode() {
+    var m = /[?&]instance_id=([^&]+)/.exec(location.search);
+    if (!m) return null;
+    var id = decodeURIComponent(m[1]), h = 2166136261, chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', out = '';
+    for (var i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    for (var k = 0; k < 5; k++) { out += chars[h % chars.length]; h = Math.floor(h / chars.length) ^ (k * 2654435761 >>> 0); h >>>= 0; }
+    return out;
+  }
+
+  function openFriend(prefill) {
+    var dcode = window.IN_DISCORD ? discordRoomCode() : null;
+    var html = '<h2>' + t('withFriend') + '</h2>' +
+      '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="frName" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      (dcode ? '<button class="btn green wide" id="btnChannel">🎧 ' + t('playChannel') + '</button><p class="sheet-note" style="margin-top:10px">' + t('playChannelNote') + '</p>' +
+        '<div class="err" id="frErr"></div>' : '') +
+      (dcode ? '' : '<button class="btn green wide" id="btnCreate">' + t('createRoom') + '</button>') +
+      (dcode ? '' : '<div class="divider">' + t('or') + '</div>' +
+      '<div class="row"><input class="input code" id="frCode" maxlength="5" autocomplete="off" spellcheck="false" placeholder="•••••" value="' + esc(prefill || '') + '">' +
+      '<button class="btn" id="btnJoin">' + t('joinRoom') + '</button></div>' +
+      '<div class="err" id="frErr"></div>');
+    Modal.open(html, {
+      onMount: function (sh) {
+        var nameIn = sh.querySelector('#frName'), codeIn = sh.querySelector('#frCode'), err = sh.querySelector('#frErr');
+        function takeName() {
+          var n = nameIn.value.trim().slice(0, 16);
+          if (!n) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return false; }
+          S.name = n; save(); refreshMenu(); return true;
+        }
+        if (dcode) {
+          // first player of the voice channel becomes the host; the next ones join that room
+          sh.querySelector('#btnChannel').onclick = function () {
+            Sfx.unlock(); if (!takeName()) return;
+            err.innerHTML = '<div class="spinner"></div>' + t('connecting');
+            createRoom(dcode, function () { joinRoom(dcode, function (k) { err.textContent = t(k); }); });
+          };
+          if (!S.name) nameIn.focus();
+          return;
+        }
+        codeIn.oninput = function () { codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+        sh.querySelector('#btnCreate').onclick = function () { Sfx.unlock(); if (!takeName()) return; Modal.close(); createRoom(); };
+        sh.querySelector('#btnJoin').onclick = function () {
+          Sfx.unlock();
+          if (!takeName()) return;
+          var code = codeIn.value.trim();
+          if (code.length !== 5) { codeIn.focus(); return; }
+          err.innerHTML = '<div class="spinner"></div>' + t('connecting');
+          joinRoom(code, function (msgKey) { err.textContent = t(msgKey); });
+        };
+        if (!S.name) nameIn.focus(); else if (prefill) sh.querySelector('#btnJoin').focus();
+      }
+    });
+  }
+
+  function needPeer() {
+    if (typeof Peer === 'undefined') { toast(t('netError')); return false; }
+    return true;
+  }
+
+  // fixedCode + onTaken: Discord voice-channel room — if someone already hosts it, onTaken() joins instead.
+  function createRoom(fixedCode, onTaken) {
+    if (!needPeer()) return;
+    cleanup();
+    var r = room = new Session.HostRoom(playerName(), fixedCode);
+    $('lobbyCode').textContent = '·····';
+    function enterLobby() {
+      if (Modal.isOpen()) Modal.close();
+      renderLobby({ mode: r.mode, target: r.target, seats: r.seatList(), mySeat: 0, isHost: true });
+      show('lobby');
+    }
+    if (!fixedCode) enterLobby();
+    r.on('taken', function () { if (room === r) room = null; if (onTaken) onTaken(); });
+    r.on('ready', function (code) { if (fixedCode) enterLobby(); $('lobbyCode').textContent = code; });
+    room.on('lobby', function (st) { renderLobby(st); });
+    room.on('error', function () { toast(t('netError')); toMenu(); });
+  }
+
+  function joinRoom(code, onErr) {
+    if (!needPeer()) return;
+    cleanup();
+    var g = guest = new Session.GuestGame(code, playerName());
+    var attached = false;
+    g.on('lobby', function (st) {
+      if (Modal.isOpen() && !Modal.isResult()) Modal.close();
+      $('lobbyCode').textContent = st.code || code;
+      st.isHost = false;
+      renderLobby(st);
+      show('lobby');
+    });
+    g.on('view', function (v) {
+      if (!attached) {
+        attached = true;
+        if (Modal.isOpen()) Modal.close();
+        GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu });
+        show('game');
+      }
+      GameUI.push(v);
+    });
+    g.on('error', function (key) {
+      if (guest !== g) return;
+      cleanup();
+      if (onErr && Modal.isOpen()) onErr(key); else { toast(t(key)); toMenu(); }
+    });
+    g.on('hostLeft', function () {
+      if (guest !== g) return;
+      cleanup();
+      show('menu');
+      Modal.open('<h2>' + t('hostLeft') + '</h2><div class="sheet-actions"><button class="btn green" data-close>' + t('menu') + '</button></div>', { dismissible: false });
+    });
+  }
+
+  function renderLobby(st) {
+    var seats = st.seats.map(function (s, i) {
+      var me = i === st.mySeat;
+      var letter = s.kind === 'human' ? esc((s.name || '?').charAt(0).toUpperCase()) : s.kind === 'bot' ? '🤖' : '?';
+      var sub = s.kind === 'empty' ? t('waiting') : s.kind === 'bot' ? t('bot') : (me ? t('you') : '') + (i === 0 ? (me ? ' · ' : '') + t('host') : '');
+      var name = s.kind === 'human' ? esc(s.name) : s.kind === 'bot' ? t('bot') : '—';
+      return '<div class="lobby-seat ' + (st.mode === 4 ? 'team' + (i % 2) : '') + '">' +
+        '<span class="avatar' + (s.kind === 'empty' ? ' empty' : '') + '">' + letter + '</span>' +
+        '<span class="who"><b>' + name + '</b><small>' + sub + '</small></span></div>';
+    });
+    // show partners side by side in 2v2: seats 0 & 2 on one row, 1 & 3 on the other
+    var order = st.mode === 4 ? [0, 2, 1, 3] : [0, 1];
+    $('lobbySeats').innerHTML = order.map(function (i) { return seats[i]; }).join('');
+
+    var c = $('lobbyControls');
+    if (st.isHost && room) {
+      c.innerHTML =
+        '<div class="field"><label>' + t('mode') + '</label>' + seg('mode', MODE_ITEMS(!room.canSet1v1()), st.mode) + '</div>' +
+        '<div class="field"><label>' + t('target') + '</label>' + seg('target', TARGET_ITEMS, st.target) + '</div>' +
+        '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
+        (room.canStart() ? '' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
+      wireSeg(c, 'mode', function (v) { room.setMode(v); });
+      wireSeg(c, 'target', function (v) { room.setTarget(v); });
+      c.querySelector('#btnStartOnline').onclick = function () {
+        Sfx.unlock(); Sfx.click();
+        var game = room.startGame(S.level);
+        if (!game) return;
+        GameUI.attach(game, { canNext: true, onLeave: toMenu });
+        show('game');
+        game.start();
+      };
+    } else {
+      c.innerHTML = '<div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' +
+        '<bdi dir="ltr">' + (st.mode === 4 ? '2 vs 2' : '1 vs 1') + ' · ' + st.target + '</bdi></small></div>';
+    }
+  }
+
+  function copyText(txt) {
+    function done() { toast(t('copied')); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+    else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+      ta.remove();
+    }
+  }
+
+  function roomLink(code) {
+    if (!/^https?:/.test(location.protocol)) return '';
+    return location.origin + location.pathname + '?room=' + code;
+  }
+
+  /* ---------- boot ---------- */
+  function fillIcons() {
+    document.querySelectorAll('[data-icon]').forEach(function (el) { if (ICONS[el.dataset.icon]) el.innerHTML = ICONS[el.dataset.icon]; });
+  }
+
+  function boot() {
+    load();
+    Cards.preload();
+    I18n.set(S.lang);
+    Sfx.setEnabled(S.sound);
+    Social.Jukebox.setMuted(!S.sound);
+    applyVolumes();
+    Music.want(true);
+    document.addEventListener('pointerdown', function () { Sfx.unlock(); }, { once: true });
+    fillIcons();
+    buildMenuBg();
+    refreshMenu();
+    GameUI.init();
+    Social.applyTable();
+    if (window.IN_DISCORD) { document.documentElement.classList.add('in-discord'); } // no YouTube jukebox / external links inside Discord
+    // Motion Factory account (Supabase + Google). Does nothing if config.js has no keys.
+    if (window.Cloud) {
+      Cloud.onChange(function () { refreshAccount(); refreshMenu(); });
+      Cloud.init();
+      var lp = $('loginPill');
+      if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(function () { toast(t('loginFailed')); }); };
+      refreshAccount();
+    }
+    selectMode('bot');
+
+    function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }
+    tap('tilePlay', function () { selectMode(chosenMode); show('modes'); });
+    tap('tileRules', openRules);
+    tap('tileMissions', Social.openMissions);
+    tap('tileShop', Social.openShop);
+    tap('btnCoins', Social.openShop);
+    tap('tileExit', openExit);
+    tap('btnSettings', openSettings);
+    tap('btnProfile', openProfile);
+    tap('btnStars', openProfile);
+    tap('btnDaily', Social.openDaily);
+    tap('btnTop', openTop);
+    tap('modesBack', function () { show('menu'); });
+    tap('modeOk', goMode);
+    document.querySelectorAll('#modeTiles .mtile').forEach(function (b) {
+      b.onclick = function () {
+        Sfx.unlock(); Sfx.click();
+        if (b.classList.contains('sel') && b.dataset.mode !== 'online') goMode(); else selectMode(b.dataset.mode);
+      };
+    });
+    $('btnLang').onclick = function () { setLang(I18n.lang === 'ar' ? 'en' : 'ar'); updateModeDesc(); Sfx.click(); };
+    $('btnSoundGame').onclick = function () { Sfx.unlock(); setSound(!S.sound); Sfx.click(); };
+    $('lobbyBack').onclick = function () { Sfx.click(); toMenu(); };
+    $('btnCopyCode').onclick = function () { var c = $('lobbyCode').textContent; if (c.indexOf('·') < 0) copyText(c); };
+    $('btnShareCode').onclick = function () {
+      var c = $('lobbyCode').textContent; if (c.indexOf('·') >= 0) return;
+      var text = (I18n.lang === 'ar' ? 'تعال نلعبو شكبة! رمز الغرفة: ' : "Let's play Chkobba! Room code: ") + c;
+      var url = roomLink(c);
+      if (navigator.share) navigator.share({ title: 'Chkobba', text: text, url: url || undefined }).catch(function () {});
+      else copyText(text + (url ? ' ' + url : ''));
+    };
+    $('btnLeave').onclick = function () {
+      Sfx.click();
+      Modal.open('<h2>' + t('leaveConfirm') + '</h2><div class="sheet-actions"><button class="btn ghost" data-close>' + t('no') + '</button><button class="btn" id="btnYesLeave">' + t('yes') + '</button></div>', {
+        onMount: function (sh) { sh.querySelector('#btnYesLeave').onclick = function () { Modal.close(); toMenu(); }; }
+      });
+    };
+    $('modal').addEventListener('click', function (e) {
+      if (e.target === $('modal') && modalState.dismissible !== false) Modal.close();
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && Modal.isOpen() && modalState.dismissible !== false) Modal.close(); });
+
+    var m = /[?&]room=([A-Za-z0-9]{5})/.exec(location.search);
+    if (m) openFriend(m[1].toUpperCase());
+  }
+
+  window.App = { toast: toast, show: show, openSettings: function () { openSettings(); } };
+  document.addEventListener('DOMContentLoaded', boot);
+})();

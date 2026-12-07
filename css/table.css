@@ -1,0 +1,303 @@
+/* ============ Game table layout (follows the in-game reference) ============ */
+:root { --av: 80px; }
+
+/* HUD */
+.gear-btn { width: 46px; height: 46px; display: grid; place-items: center; color: #fff; opacity: .85; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
+.gear-btn svg { width: 36px; height: 36px; }
+.gear-btn:active { transform: scale(.92); }
+
+/* seats: round avatar, hand fanned behind it, name below */
+.seat { position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; direction: ltr; }
+.seat.top { top: 8px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); flex-direction: column; }
+.seat.left { left: 12px; top: 44%; right: auto; bottom: auto; transform: translateY(-50%); flex-direction: column; }
+.seat.right { right: 12px; top: 44%; left: auto; bottom: auto; transform: translateY(-50%); flex-direction: column; }
+.seat.bottom { right: 14px; bottom: 6px; left: auto; top: auto; transform: none; flex-direction: column; align-items: center; }
+.seat > * { pointer-events: auto; }
+
+.pavatar { position: relative; z-index: 2; width: var(--av); height: var(--av); border-radius: 50%; --tc: #ffd257; }
+.pavatar.team1 { --tc: #ff8a6b; }
+.pavatar .avatar {
+  width: 100%; height: 100%; font-size: calc(var(--av) * .44); font-family: var(--font-display); font-weight: 400; color: #23331f;
+  box-shadow: 0 0 0 calc(var(--av) * .055) #fff, 0 0 0 calc(var(--av) * .095) var(--tc), 0 6px 14px rgba(0, 0, 0, .45);
+  transition: box-shadow .3s;
+}
+.seat.bottom .pavatar { width: calc(var(--av) * .7); height: calc(var(--av) * .7); }
+.seat.bottom .pavatar .avatar { font-size: calc(var(--av) * .3); }
+.seat.turn .pavatar .avatar { animation: turnGlow 1.4s ease-in-out infinite; }
+@keyframes turnGlow {
+  0%, 100% { box-shadow: 0 0 0 calc(var(--av) * .055) #fff, 0 0 0 calc(var(--av) * .095) #b6ff5a, 0 0 18px 6px rgba(150, 255, 90, .55); }
+  50% { box-shadow: 0 0 0 calc(var(--av) * .055) #fff, 0 0 0 calc(var(--av) * .095) #b6ff5a, 0 0 34px 14px rgba(150, 255, 90, .85); }
+}
+.pavatar.giftable { cursor: pointer; }
+.pavatar.giftable:active { transform: scale(.95); }
+.pname {
+  max-width: calc(var(--av) * 1.6); padding: 1px 10px; border-radius: 99px; z-index: 2;
+  background: rgba(0, 0, 0, .45); font-weight: 700; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.opp-fan { position: absolute; z-index: 1; left: 50%; top: calc(var(--av) / 2); width: 0; height: 0; }
+.seat.top .opp-fan { transform: rotate(180deg); }
+.seat.left .opp-fan { transform: rotate(25deg); }
+.seat.right .opp-fan { transform: rotate(-25deg); }
+.opp-fan .card {
+  position: absolute; width: calc(var(--av) * .62); height: calc(var(--av) * .87);
+  left: calc(var(--av) * -.31); top: calc(var(--av) * -.98);
+  transform-origin: 50% 100%; transform: rotate(calc(var(--f, 0) * 24deg));
+}
+.opp-fan .card > img { border-radius: 6px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+
+/* gifts stuck around an avatar */
+.pgifts { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.stuck {
+  position: absolute; transform: translate(-50%, -50%) rotate(var(--r, 0deg)); font-size: calc(var(--av) * .4); line-height: 1;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); animation: stickIn .45s cubic-bezier(.2, 1.6, .4, 1);
+}
+.stuck.crown { font-size: calc(var(--av) * .42); }
+@keyframes stickIn { from { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+
+/* captured piles sit apart on the felt */
+.pile { position: absolute; z-index: 2; width: calc(var(--cw) * .6); height: calc(var(--ch) * .6); }
+.pile img { transform: none; border-radius: 5px; box-shadow: 0 3px 6px rgba(0, 0, 0, .35); }
+.pile img:nth-child(2) { transform: translate(3px, -3px) rotate(5deg); }
+.pile.at-top { top: 6%; left: calc(50% - var(--av) * 1.3 - var(--cw) * 1.1); }
+.pile.at-left { left: 3%; top: 8%; }
+.pile.at-right { right: 3%; top: 8%; }
+.pile.at-bottom { left: 18px; bottom: 8px; }
+.pile .cnt { font-size: 12px; }
+.pile .chk { top: -10px; right: -14px; }
+
+/* table: timer bar under the cards */
+.turn-bar {
+  position: absolute; left: 50%; bottom: calc(var(--ch) * -.32 - 6px); transform: translateX(-50%);
+  width: min(170px, 40%); height: 9px; border-radius: 99px; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity .3s;
+}
+.turn-bar.show { opacity: 1; }
+.turn-bar i { display: block; height: 100%; width: var(--p, 100%); border-radius: inherit; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .7); }
+.turn-bar.low i { background: #ff6a4d; box-shadow: 0 0 8px rgba(255, 106, 77, .8); }
+[dir="rtl"] .turn-bar i { margin-left: auto; }
+.table-zone { direction: ltr; }
+.table-cards .card > img { filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .3)); }
+
+/* my hand: big fanned cards that run off the bottom edge */
+.hand-zone { padding-bottom: 0; overflow: visible; }
+.my-hand { gap: 0; padding-top: calc(var(--ch) * .2); margin-bottom: calc(var(--ch) * -.42 - var(--safe-b) * 0); min-height: calc(var(--ch) * 1.5); }
+.my-hand .card { width: calc(var(--cw) * 1.5); height: calc(var(--ch) * 1.5); margin: 0 calc(var(--cw) * -.14); }
+.my-hand .card > img {
+  transform-origin: 50% 100%; border-radius: 10px;
+  transform: rotate(var(--rot, 0deg)) translateY(calc(var(--lift, 0%) + var(--arc, 0%)));
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .35));
+}
+.my-hand .card.playable:hover > img { --lift: -6%; }
+.my-hand .card.sel > img { --lift: -14%; filter: drop-shadow(0 0 0 #b6ff5a) drop-shadow(0 0 14px rgba(170, 255, 90, .95)); }
+.hint { position: relative; z-index: 6; }
+.play-btn { right: 16px; left: auto; inset-inline-end: auto; bottom: calc(14px + var(--safe-b)); z-index: 8; }
+
+/* emote button + panel (bottom-left) */
+.emote-btn {
+  position: absolute; z-index: 12; left: 16px; bottom: calc(14px + var(--safe-b));
+  width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; color: #b9ff8a;
+  background: radial-gradient(circle, rgba(255, 255, 255, .14) 0 54%, rgba(255, 255, 255, .05) 55% 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 0 0 0 9px rgba(255, 255, 255, .06), 0 0 0 10.5px rgba(255, 255, 255, .18);
+  transition: transform .12s;
+}
+.emote-btn svg { width: 50px; height: 50px; stroke-width: 1.8; }
+.emote-btn:active { transform: scale(.93); }
+.emote-panel {
+  position: absolute; z-index: 13; left: 16px; bottom: calc(122px + var(--safe-b));
+  display: none; width: 168px; padding: 8px 8px 0; border-radius: 14px;
+  background: rgba(28, 70, 28, .82); box-shadow: 0 0 0 2px rgba(170, 255, 100, .55), 0 0 26px rgba(150, 255, 90, .6), 0 10px 24px rgba(0, 0, 0, .4);
+  backdrop-filter: blur(4px);
+}
+.emote-panel.open { display: block; animation: pop .22s cubic-bezier(.2, 1.4, .4, 1); transform-origin: 20% 100%; }
+.emote-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.emote-grid button { height: 48px; border-radius: 10px; font-size: 32px; line-height: 1; transition: transform .1s, background .2s; }
+.emote-grid button:hover { background: rgba(255, 255, 255, .12); }
+.emote-grid button:active { transform: scale(.9); }
+.emote-grid button[disabled] { opacity: .35; }
+.emote-tabs { direction: ltr; display: flex; justify-content: space-around; margin: 6px -8px 0; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, .12); color: rgba(185, 255, 140, .8); }
+.emote-tabs .et { width: 34px; height: 30px; display: grid; place-items: center; }
+.emote-tabs .et svg { width: 24px; height: 24px; }
+.emote-tabs .et.on { color: #b9ff8a; }
+
+/* big emote sticker in front of the sender */
+.emote-sticker { position: absolute; width: var(--s); height: var(--s); transform: translate(-50%, -50%); display: grid; place-items: center; pointer-events: none; animation: emIn .5s cubic-bezier(.2, 1.6, .4, 1); }
+.emote-sticker::before { content: ''; position: absolute; inset: -45%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 210, .9) 0%, rgba(240, 255, 150, .45) 35%, transparent 70%); animation: emGlow 1.2s ease-in-out infinite; }
+.emote-sticker span {
+  position: relative; font-size: calc(var(--s) * .8); line-height: 1;
+  filter: drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 8px 10px rgba(0, 0, 0, .4));
+  animation: emWobble 1.1s ease-in-out .5s infinite;
+}
+.emote-sticker.out { transition: opacity .35s, transform .35s; opacity: 0; transform: translate(-50%, -50%) scale(.6); }
+@keyframes emIn { from { transform: translate(-50%, -50%) scale(.1); opacity: 0; } }
+@keyframes emGlow { 50% { transform: scale(1.12); opacity: .8; } }
+@keyframes emWobble { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+
+/* phones */
+@media (orientation: portrait) {
+  .seat.left, .seat.right { top: 19%; }
+  .pile.at-left, .pile.at-right { top: auto; bottom: 30%; }
+  .pile.at-top { left: 8px; top: 8px; }
+  .emote-btn { width: 70px; height: 70px; left: 10px; } .emote-btn svg { width: 38px; height: 38px; }
+  .emote-panel { left: 10px; bottom: calc(96px + var(--safe-b)); }
+  .my-hand .card { width: calc(var(--cw) * 1.38); height: calc(var(--ch) * 1.38); }
+  .play-btn { right: 10px; min-width: 88px; height: 48px; font-size: 20px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .emote-btn { width: 66px; height: 66px; } .emote-btn svg { width: 36px; height: 36px; }
+  .emote-panel { bottom: calc(90px + var(--safe-b)); }
+  .my-hand .card { width: calc(var(--cw) * 1.3); height: calc(var(--ch) * 1.3); }
+}
+
+/* ============ Layout per annotated guide ============ */
+/* HUD floats over the felt so the top player can sit at the very top */
+#game .hud { position: absolute; left: 0; right: 0; top: 0; justify-content: space-between; pointer-events: none; }
+#game .hud > * { pointer-events: auto; }
+#game .hud-left { align-items: center; }
+#game .scoreboard { order: 3; }
+#game .hud { display: grid; grid-template-columns: auto 1fr auto; }
+#game .hud .scoreboard { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 6px; transform: scale(.88); transform-origin: left top; }
+#game .hud-left { grid-column: 1; grid-row: 1; }
+#game .hud-right { grid-column: 3; grid-row: 1; }
+.board { margin-top: 0; }
+.seat.top { top: calc(6px + var(--safe-t)); }
+
+/* side players at half screen height */
+.seat.left, .seat.right { top: 50%; }
+
+/* team piles */
+.pile.them { left: 22%; top: 13%; right: auto; bottom: auto; }
+.pile.us { right: 24%; left: auto; top: auto; bottom: calc(var(--ch) * -.95); }
+
+/* main cards (deck) in the bottom-left corner, emote button beside it */
+.deck.corner { position: absolute; z-index: 2; left: 3.5%; bottom: calc(var(--ch) * -1.25); width: calc(var(--cw) * .72); height: calc(var(--ch) * .72); }
+.deck.corner .deck-count { bottom: auto; top: -10px; }
+.emote-btn { left: calc(3.5% + var(--cw) * .72 + 34px); bottom: calc(var(--ch) * .55 + 20px + var(--safe-b)); }
+.emote-panel { left: calc(3.5% + var(--cw) * .72 + 34px); bottom: calc(var(--ch) * .55 + 130px + var(--safe-b)); }
+.jukebox { top: calc(110px + var(--safe-t)); }
+
+@media (orientation: portrait) {
+  #game .hud .scoreboard { transform: scale(.8); }
+  .seat.left, .seat.right { top: 21%; }
+  .pile.them { left: 8px; top: 34%; }
+  .pile.us { right: calc(var(--av) * .7 + 40px); bottom: 8px; }
+  .deck.corner { left: 10px; bottom: 8px; }
+  .emote-btn { left: calc(10px + var(--cw) * .72 + 14px); bottom: calc(var(--ch) * 1.38 * .58 + 40px + var(--safe-b)); }
+  .emote-panel { left: 10px; bottom: calc(var(--ch) * 1.38 * .58 + 120px + var(--safe-b)); }
+  .jukebox { top: calc(150px + var(--safe-t)); }
+}
+
+/* hand floats over the felt so the table is centred on the whole screen, like the guide */
+#game .hand-zone { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none; }
+#game .hand-zone > * { pointer-events: auto; }
+#game .board { flex: 1 1 auto; height: 100%; }
+.table-zone { top: 47%; }
+.table-oval { top: 47%; height: 70%; }
+.seat.left, .seat.right { top: 47%; }
+.pile.us { bottom: 13%; }
+.deck.corner { bottom: 2.5%; }
+.emote-btn { bottom: calc(var(--ch) * .72 + 34px + var(--safe-b)); }
+.emote-panel { bottom: calc(var(--ch) * .72 + 140px + var(--safe-b)); }
+@media (orientation: portrait) {
+  .table-zone, .table-oval { top: 46%; }
+  .seat.left, .seat.right { top: 21%; }
+  .pile.us { bottom: calc(var(--ch) * 1.05 + 40px); }
+  .deck.corner { bottom: calc(var(--ch) * 1.05 + 40px); }
+  .emote-btn { bottom: calc(var(--ch) * 1.05 + 30px + var(--safe-b)); }
+  .emote-panel { bottom: calc(var(--ch) * 1.05 + 112px + var(--safe-b)); }
+}
+.seat.bottom { bottom: 12%; right: 3%; }
+@media (orientation: portrait) { .seat.bottom { bottom: calc(var(--ch) * 1.05 + 34px); right: 10px; } }
+.toast { top: calc(150px + var(--safe-t)); }
+/* collected pile: real card back; once the team made a chkobba the top card shows the chkobba stack art */
+.pile img { box-shadow: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .3)); border-radius: 0; }
+.pile img:nth-of-type(2) { transform: translate(2px, -2px) rotate(3deg); }
+.pile.has-chk img:nth-of-type(1) { opacity: 0; }
+.pile.has-chk img:nth-of-type(2) { transform: rotate(-4deg) scale(1.08); object-fit: contain; animation: chkPile .6s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes chkPile { from { transform: rotate(-20deg) scale(1.6); } }
+.opp-fan .card > img, .deck img { border-radius: 0; }
+.pile { width: calc(var(--cw) * .78); height: calc(var(--ch) * .78); }
+
+/* my countdown: bar right above my cards */
+.hand-zone .turn-bar {
+  position: relative; left: auto; bottom: auto; transform: none; margin: 0 auto 6px;
+  width: min(230px, 55%); height: 10px; flex: none;
+}
+.hand-zone .turn-bar.show { opacity: 1; }
+/* other players' countdown: ring around the avatar */
+.ptimer {
+  position: absolute; inset: calc(var(--av) * -.16); border-radius: 50%; pointer-events: none; z-index: 1;
+  background: conic-gradient(#ffffff var(--p, 100%), rgba(0, 0, 0, .28) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, .8));
+}
+.ptimer.low { background: conic-gradient(#ff6a4d var(--p, 100%), rgba(0, 0, 0, .28) 0); filter: drop-shadow(0 0 6px rgba(255, 106, 77, .9)); }
+.ptimer {
+  inset: calc(var(--av) * -.2 - 2px); z-index: 3;
+  background: conic-gradient(#ffffff var(--p, 100%), rgba(0, 0, 0, .45) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .9)) drop-shadow(0 0 10px rgba(255, 255, 255, .5));
+}
+.ptimer.low { background: conic-gradient(#ff5a3c var(--p, 100%), rgba(0, 0, 0, .45) 0); }
+
+/* emote cooldown: ring fills back up around the emote button over 8 s */
+@property --cdp { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.emote-btn::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: conic-gradient(#b9ff8a var(--cdp), rgba(0, 0, 0, .35) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+}
+.emote-btn.cooling { color: rgba(185, 255, 138, .4); }
+.emote-btn.cooling::after { opacity: 1; animation: emoteCd var(--cd, 8000ms) linear forwards; }
+@keyframes emoteCd { from { --cdp: 0%; } to { --cdp: 100%; } }
+
+/* animated emotes (sprite strips of 23 frames) */
+.emote-sprite { display: block; width: 100%; height: 100%; background-repeat: no-repeat; background-size: auto 100%; background-position: 0 0; }
+.emote-sprite.play, .shop-thumb.emote .emote-sprite { animation: emoteSprite .96s steps(23, jump-none) infinite; }
+@keyframes emoteSprite { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+.emote-sticker.anim::before { display: none; }
+.emote-sticker.anim .emote-sprite { width: calc(var(--s) * 1.25); height: calc(var(--s) * 1.25); flex: none; }
+.emote-grid.anim button { position: relative; height: 52px; padding: 2px; }
+.emote-grid.anim img { width: 100%; height: 100%; object-fit: contain; }
+.emote-grid.anim button[data-locked] img { filter: grayscale(.8) brightness(.7); }
+.emote-grid.anim .lock { position: absolute; right: 2px; bottom: 2px; font-size: 14px; }
+.emote-grid.anim .to-shop { font-size: 28px; font-weight: 900; color: #b9ff8a; background: rgba(255, 255, 255, .08); }
+.emote-tabs .et-star { font-size: 20px; line-height: 1; }
+.shop-grid.emotes { grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.shop-thumb.emote { height: 110px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 45%, #2a9d55, #156b36); }
+.shop-thumb.emote .emote-sprite { width: 104px; height: 104px; }
+.shop-grid.emotes .shop-meta b { font-family: var(--font-display); font-weight: 400; font-size: 18px; letter-spacing: .05em; }
+.shop-grid.emotes .btn.small { padding: 0 6px; font-size: 13px; }
+@media (max-width: 560px) { .shop-grid.emotes { grid-template-columns: repeat(3, 1fr); } }
+.table-cards .card.missed > img { filter: drop-shadow(0 0 4px #ff3b2f) drop-shadow(0 0 14px rgba(255, 59, 47, .95)); animation: missedShake .4s ease-in-out 2; }
+@keyframes missedShake { 25% { transform: rotate(var(--rot,0deg)) translateX(-4px); } 75% { transform: rotate(var(--rot,0deg)) translateX(4px); } }
+
+/* banners (chkobba / haya / mistake) always above cards and flying ghosts */
+.banner { position: fixed; z-index: 46; }
+.rays { position: fixed; z-index: 45; }
+.banner.small { top: 30%; }
+
+/* ============ table damage: cracks and shatter ============ */
+.board svg.cracks { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.crack { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: crackDraw .35s ease-out forwards; }
+.crack.dark { stroke: rgba(10, 25, 12, .62); }
+.crack.light { stroke: rgba(255, 255, 255, .28); }
+.crack-hole { fill: rgba(10, 25, 12, .55); stroke: rgba(255, 255, 255, .25); stroke-width: 1; animation: crackHole .3s ease-out; }
+@keyframes crackDraw { to { stroke-dashoffset: 0; } }
+@keyframes crackHole { from { r: 0; } }
+#game.jolt { animation: jolt .28s ease-out; }
+@keyframes jolt { 20% { transform: translate(-4px, 2px); } 45% { transform: translate(4px, -2px); } 70% { transform: translate(-2px, 1px); } }
+#game.quake { animation: quake .6s ease-out; }
+@keyframes quake { 10% { transform: translate(-9px, 5px) rotate(-.4deg); } 25% { transform: translate(8px, -6px) rotate(.4deg); } 40% { transform: translate(-6px, 3px); } 60% { transform: translate(4px, -2px); } 80% { transform: translate(-2px, 1px); } }
+.board .shards { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.shard { position: absolute; inset: 0; background-position: center; background-size: cover; background-repeat: no-repeat; will-change: transform, opacity; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
+.shatter-flash { position: absolute; inset: 0; z-index: 20; pointer-events: none; background: radial-gradient(circle at 50% 47%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 55%); animation: shatterFlash .6s ease-out forwards; }
+@keyframes shatterFlash { to { opacity: 0; } }
+/* replacement tables after the 4th chkobba */
+#game.tov-blue { background: url(../assets/tables/blue.webp) center / cover no-repeat, #1b8fc4 !important; }
+#game.tov-gold { background: url(../assets/tables/gold.webp) center / cover no-repeat, #b8900c !important; }
+.table-zone { z-index: 2; }
+.emote-grid.anim { max-height: 232px; overflow-y: auto; scrollbar-width: thin; }
+

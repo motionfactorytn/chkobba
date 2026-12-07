@@ -1,0 +1,232 @@
+/* Synthesized sound effects + a small background music loop (no audio files needed). */
+(function () {
+  'use strict';
+  var ctx = null, master = null, musicBus = null;
+  var enabled = true, sfxVol = 0.8, musicVol = 0.7;
+  function musicLevel() { return 0.23 * musicVol; }
+
+  function ensure() {
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.62 * sfxVol;
+      master.connect(ctx.destination);
+      musicBus = ctx.createGain();
+      musicBus.gain.value = 0;
+      musicBus.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    Object.keys(SAMPLES).forEach(loadSample);
+    Music.sync();
+    return ctx;
+  }
+
+  function noise(dur, freq, q, vol, when, type, dest) {
+    var c = ctx; if (!c || !enabled) return;
+    var t = c.currentTime + (when || 0);
+    var len = Math.floor(c.sampleRate * dur);
+    var buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    var src = c.createBufferSource(); src.buffer = buf;
+    var f = c.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    var g = c.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(dest || master);
+    src.start(t);
+  }
+
+  function tone(freq, dur, type, vol, when, slideTo, dest) {
+    var c = ctx; if (!c || !enabled) return;
+    var t = c.currentTime + (when || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  function sweep(dur, from, to, vol) {
+    var c = ctx; if (!c || !enabled) return;
+    var t = c.currentTime, len = Math.floor(c.sampleRate * dur);
+    var buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
+    var src = c.createBufferSource(); src.buffer = buf;
+    var f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    var g = c.createGain(); g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(master); src.start(t);
+  }
+
+  /* ---------- recorded samples (decoded once, played through the effects volume) ---------- */
+  var SAMPLES = { chkobba: 'assets/sfx/chkobba.mp3', haya: 'assets/sfx/haya.mp3', laugh: 'assets/sfx/laugh.mp3' }, buffers = {}, loading = {};
+  function loadSample(name) {
+    if (!ctx || buffers[name] || loading[name] || !window.fetch) return;
+    loading[name] = true;
+    fetch(SAMPLES[name]).then(function (r) { return r.arrayBuffer(); })
+      .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
+      .then(function (buf) { buffers[name] = buf; }, function () { loading[name] = false; });
+  }
+  function playSample(name) {
+    if (!ctx || !enabled || !buffers[name]) return false;
+    var s = ctx.createBufferSource(); s.buffer = buffers[name]; s.connect(master); s.start();
+    return true;
+  }
+
+  // Any sound file by URL (emote sounds): decoded once, then played through the effects volume.
+  var urlBufs = {}, urlLoading = {};
+  function loadUrl(url) {
+    if (!ctx || !window.fetch) return Promise.reject();
+    if (urlBufs[url]) return Promise.resolve(urlBufs[url]);
+    if (!urlLoading[url]) {
+      urlLoading[url] = fetch(url).then(function (r) { return r.arrayBuffer(); })
+        .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
+        .then(function (b) { urlBufs[url] = b; return b; }, function (e) { delete urlLoading[url]; throw e; });
+    }
+    return urlLoading[url];
+  }
+
+  /* ---------- background music: a short maqsum loop in D hijaz ---------- */
+  var SCALE = [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 523.25, 587.33];
+  var MEL = [
+    [0, -1, 2, 3, 4, -1, 3, 2, 1, -1, 2, -1, 0, -1, -1, -1, 4, -1, 5, 4, 3, -1, 2, 3, 2, 1, 2, -1, 0, -1, -1, -1],
+    [4, -1, 4, 5, 6, -1, 5, 4, 3, -1, 4, 3, 2, -1, -1, -1, 2, -1, 3, 2, 1, -1, 2, 1, 0, -1, 1, -1, 0, -1, -1, -1]
+  ];
+  var STEP = 60 / 100 / 2; // eighth notes at 100 bpm
+  var mus = { want: false, quiet: false, running: false, timer: 0, step: 0, next: 0 };
+
+  function pluck(freq, t) {
+    var c = ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o1.type = 'sawtooth'; o2.type = 'triangle';
+    o1.frequency.value = freq; o2.frequency.value = freq * 1.003;
+    f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.4);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(musicBus);
+    o1.start(t); o2.start(t); o1.stop(t + 0.6); o2.stop(t + 0.6);
+  }
+  function drum(kind, t) {
+    var c = ctx;
+    if (kind === 'D') {
+      var o = c.createOscillator(), g = c.createGain();
+      o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.25);
+      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.32);
+    } else {
+      var len = Math.floor(c.sampleRate * 0.05), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      var s = c.createBufferSource(), f = c.createBiquadFilter(), g2 = c.createGain();
+      s.buffer = buf; f.type = 'highpass'; f.frequency.value = 3000; g2.gain.value = kind === 'T' ? 0.35 : 0.16;
+      s.connect(f); f.connect(g2); g2.connect(musicBus); s.start(t);
+    }
+  }
+  function bass(freq, t) {
+    var c = ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.75);
+  }
+  var PERC = ['D', 'T', '', 'T', 'D', 'k', 'T', 'k'];
+  function scheduleStep(i, t) {
+    var phrase = MEL[Math.floor(i / 32) % 2], n = phrase[i % 32];
+    if (n >= 0) pluck(SCALE[n], t);
+    var p = PERC[i % 8]; if (p) drum(p, t);
+    if (i % 8 === 0) bass(73.42, t);
+    if (i % 8 === 4) bass(110, t);
+  }
+  function tick() {
+    while (mus.next < ctx.currentTime + 0.25) { scheduleStep(mus.step++, mus.next); mus.next += STEP; }
+  }
+
+  var Music = {
+    want: function (v) { mus.want = !!v; Music.sync(); },
+    // quiet = a player-chosen song is playing instead
+    quiet: function (v) { mus.quiet = !!v; Music.sync(); },
+    sync: function () {
+      if (!ctx) return;
+      var on = mus.want && !mus.quiet && enabled;
+      if (on && !mus.running) {
+        mus.running = true; mus.step = 0; mus.next = ctx.currentTime + 0.1;
+        musicBus.gain.cancelScheduledValues(ctx.currentTime);
+        musicBus.gain.setValueAtTime(0.0001, ctx.currentTime);
+        musicBus.gain.linearRampToValueAtTime(musicLevel(), ctx.currentTime + 1.2);
+        mus.timer = setInterval(tick, 60);
+      } else if (!on && mus.running) {
+        mus.running = false; clearInterval(mus.timer);
+        musicBus.gain.cancelScheduledValues(ctx.currentTime);
+        musicBus.gain.setValueAtTime(musicBus.gain.value, ctx.currentTime);
+        musicBus.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.3);
+      }
+    },
+    isPlaying: function () { return mus.running; },
+    setVolume: function (v) {
+      musicVol = Math.max(0, Math.min(1, v));
+      if (ctx && mus.running) { musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.05); }
+    },
+    getVolume: function () { return musicVol; }
+  };
+
+  var Sfx = {
+    unlock: ensure,
+    setEnabled: function (v) { enabled = !!v; Music.sync(); },
+    isEnabled: function () { return enabled; },
+    setVolume: function (v) { sfxVol = Math.max(0, Math.min(1, v)); if (master) master.gain.setTargetAtTime(0.62 * sfxVol, ctx.currentTime, 0.03); },
+    click: function () { tone(660, 0.06, 'triangle', 0.12); },
+    deal: function (i) { noise(0.07, 2400, 1.2, 0.5, (i || 0) * 0.07); },
+    play: function () { noise(0.09, 1400, 0.8, 0.7); tone(180, 0.08, 'sine', 0.15); },
+    capture: function () { noise(0.08, 2000, 1, 0.6); noise(0.08, 2600, 1, 0.5, 0.08); tone(520, 0.12, 'triangle', 0.12, 0.05, 780); },
+    // recorded "chkobba" sound; the synth jingle is only a fallback (e.g. opened from file://)
+    chkobba: function () { if (!playSample('chkobba')) [523, 659, 784, 1046].forEach(function (f, i) { tone(f, 0.22, 'triangle', 0.18, i * 0.09); }); },
+    haya: function () { if (!playSample('haya')) { tone(880, 0.15, 'sine', 0.14); tone(1320, 0.25, 'sine', 0.12, 0.1); } },
+    turn: function () { tone(740, 0.09, 'sine', 0.1); },
+    win: function () { [523, 659, 784, 659, 784, 1046].forEach(function (f, i) { tone(f, 0.25, 'square', 0.07, i * 0.13); }); },
+    lose: function () { [392, 349, 311, 262].forEach(function (f, i) { tone(f, 0.3, 'triangle', 0.12, i * 0.18); }); },
+    pop: function () { tone(400, 0.08, 'sine', 0.15, 0, 900); },
+    // table damage
+    // glass-like crack: a loud snap, a run of small splinter clicks spreading out, a crunchy tail and a low thump
+    crack: function (level) {
+      var lv = level || 1;
+      noise(0.025, 5200, 0.8, 1.6, 0, 'highpass');                 // the snap
+      noise(0.05, 2600, 1.2, 1.1, 0.005);
+      tone(120, 0.18, 'sine', 0.45, 0, 45);                         // thump
+      var tt = 0.03;
+      for (var i = 0; i < 6 + lv * 3; i++) {                        // splinters, accelerating
+        noise(0.012 + Math.random() * 0.02, 3000 + Math.random() * 6000, 3, 0.55 + Math.random() * 0.5, tt, i % 2 ? 'bandpass' : 'highpass');
+        tt += 0.015 + Math.random() * 0.035;
+      }
+      noise(0.35 + lv * 0.08, 1800, 0.7, 0.35, 0.04);               // crunchy tail
+    },
+    shatter: function () {
+      tone(70, 0.6, 'sine', 0.45, 0, 35); noise(0.5, 900, 0.6, 1.2);
+      for (var i = 0; i < 14; i++) noise(0.05 + Math.random() * 0.08, 2000 + Math.random() * 5000, 2, 0.5, 0.05 + Math.random() * 0.7);
+    },
+    // the opponent laughs at a mistake; falls back to the "lose" jingle if the file isn't available
+    laugh: function () { if (!playSample('laugh')) Sfx.lose(); },
+    preloadUrl: function (url) { loadUrl(url).catch(function () {}); },
+    playUrl: function (url) {
+      if (!ctx || !enabled) return;
+      var t0 = Date.now();
+      loadUrl(url).then(function (b) {
+        if (!enabled || Date.now() - t0 > 1500) return; // too late, the emote is already over
+        var s = ctx.createBufferSource(); s.buffer = b; s.connect(master); s.start();
+      }, function () {});
+    },
+    coin: function () { tone(988, 0.08, 'square', 0.06); tone(1319, 0.22, 'square', 0.06, 0.07); },
+    // gifts
+    whoosh: function () { sweep(0.6, 400, 2400, 0.5); },
+    gift: function (id) {
+      // new gifts reuse the closest sound
+      id = { juice: 'drink', rose: 'kiss', choco: 'coffee', ring: 'crown', box: 'crown' }[id] || id;
+      if (id === 'kiss') { noise(0.05, 1800, 2, 0.8); tone(900, 0.12, 'sine', 0.14, 0.03, 1500); [0, 1, 2].forEach(function (i) { tone(1046 + i * 262, 0.18, 'sine', 0.06, 0.15 + i * 0.08); }); }
+      else if (id === 'coffee') { tone(2093, 0.35, 'sine', 0.1); tone(2637, 0.3, 'sine', 0.07, 0.02); tone(1568, 0.4, 'sine', 0.06, 0.12); }
+      else if (id === 'drink') { tone(220, 0.08, 'sine', 0.2, 0, 900); noise(0.9, 5000, 0.6, 0.35, 0.05, 'highpass'); }
+      else if (id === 'tomato') { noise(0.25, 300, 0.7, 1.4); noise(0.18, 900, 1, 0.7, 0.02); tone(120, 0.2, 'sine', 0.3, 0, 60); }
+      else if (id === 'crown') { [523, 659, 784, 1046, 1318].forEach(function (f, i) { tone(f, 0.3, 'triangle', 0.14, i * 0.08); }); tone(2093, 0.6, 'sine', 0.05, 0.4); }
+    }
+  };
+  window.Sfx = Sfx;
+  window.Music = Music;
+})();

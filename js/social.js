@@ -1,0 +1,763 @@
+/* Coins wallet (local for now, Supabase later), gifts between players, and the shared YouTube jukebox. */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var COIN = '<i class="coin"></i>';
+
+  /* ---------------- Wallet ----------------
+     Offline: coins live on this device. Signed in (Cloud): the server is the source of truth —
+     the game updates the number right away, then the server's answer replaces it (or undoes it on error). */
+  var cloud = null;
+  function key(k) { return cloud ? k + '.cloud' : k; } // keep the offline wallet separate from the account cache
+  var KEY = 'chkobba.coins', START = 100, coins = START;
+  try { var raw = localStorage.getItem(KEY); if (raw !== null && !isNaN(+raw)) coins = Math.max(0, Math.floor(+raw)); } catch (e) { /* ignore */ }
+  function saveCoins() {
+    try { localStorage.setItem(key(KEY), String(coins)); } catch (e) { /* ignore */ }
+    document.querySelectorAll('.coin-count').forEach(function (el) {
+      el.textContent = coins;
+      el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+    });
+  }
+  function serverFailed() { if (cloud) cloud.refresh(); if (window.App) App.toast(t('serverError')); }
+  var Wallet = {
+    get: function () { return coins; },
+    set: function (c) { coins = Math.max(0, c | 0); saveCoins(); },
+    // reason = what the server checks ('chkobba', 'win', 'daily', 'mission:x', 'refund_music')
+    add: function (n, reason) {
+      coins += n; saveCoins();
+      if (cloud && reason) cloud.earn(reason).then(function (r) { Wallet.set(r.coins); }, serverFailed);
+    },
+    // reason = 'music' | 'gift:<id>'; to = receiver's account id (gift box)
+    spend: function (n, reason, to) {
+      if (coins < n) return false;
+      coins -= n; saveCoins();
+      if (cloud && reason) cloud.spend(reason, to).catch(function () { coins += n; saveCoins(); serverFailed(); });
+      return true;
+    },
+    refresh: saveCoins
+  };
+
+  /* ---------------- Stars, lifetime stats, daily gift, daily missions ---------------- */
+  function loadJSON(k, def) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : def; } catch (e) { return def; } }
+  function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+
+  var stats = loadJSON('chkobba.stats', { stars: 0, wins: 0, matches: 0, chk: 0 });
+  function saveStats() {
+    saveJSON(key('chkobba.stats'), stats);
+    document.querySelectorAll('.star-count').forEach(function (el) { el.textContent = stats.stars; });
+  }
+  var Stats = {
+    get: function () { return stats; },
+    add: function (k, n) { stats[k] = (stats[k] || 0) + (n || 1); saveStats(); },
+    refresh: saveStats
+  };
+
+  var DAILY_KEY = 'chkobba.daily';
+  var Daily = {
+    available: function () { try { return localStorage.getItem(DAILY_KEY) !== today(); } catch (e) { return false; } },
+    refresh: function () { var b = $('btnDaily'); if (b) b.classList.toggle('ready', Daily.available()); }
+  };
+  function openDaily() {
+    var ready = Daily.available();
+    Modal.open('<h2>' + t('dailyGift') + '</h2>' +
+      '<div class="daily-box' + (ready ? ' ready' : '') + '" id="dailyBox"><img src="assets/ui/gift.png" alt=""></div>' +
+      '<p class="sheet-note" id="dailyNote">' + (ready ? t('dailyReady') : t('dailyDone')) + '</p>' +
+      '<div class="sheet-actions">' + (ready ? '<button class="btn lime" id="btnOpenGift">' + t('openGift') + '</button>' : '<button class="btn" data-close>' + t('close') + '</button>') + '</div>', {
+      onMount: function (sh) {
+        var b = sh.querySelector('#btnOpenGift');
+        if (!b) return;
+        b.onclick = function () {
+          if (!Daily.available()) return;
+          Sfx.unlock();
+          try { localStorage.setItem(DAILY_KEY, today()); } catch (e) { /* ignore */ }
+          var box = sh.querySelector('#dailyBox');
+          box.classList.add('open');
+          Sfx.gift('crown');
+          var r = box.getBoundingClientRect();
+          burst(r.left + r.width / 2, r.top + r.height / 2, ['🪙', '✨', '⭐'], 14, 110);
+          b.outerHTML = '<button class="btn" data-close>' + t('close') + '</button>';
+          sh.querySelector('[data-close]').onclick = function () { Sfx.click(); Modal.close(); };
+          Daily.refresh();
+          function show(n) {
+            var note = sh.querySelector('#dailyNote'); if (!note) return;
+            note.innerHTML = n > 0 ? '<b class="big-reward">+' + n + ' ' + COIN + '</b>' : t('dailyDone');
+            if (n > 0) Sfx.coin();
+          }
+          if (cloud) {
+            // the server picks the amount and makes sure it's only once a day per account
+            cloud.earn('daily').then(function (res) { Wallet.set(res.coins); show(res.amount); }, function () { show(0); serverFailed(); });
+          } else {
+            var n = 20 + 5 * Math.floor(Math.random() * 5);
+            setTimeout(function () { Wallet.add(n); show(n); }, 400);
+          }
+        };
+      }
+    });
+  }
+
+  var MISSIONS = [
+    { id: 'rounds', goal: 3, reward: 15 },
+    { id: 'chk', goal: 2, reward: 20 },
+    { id: 'gift', goal: 1, reward: 10 },
+    { id: 'win', goal: 1, reward: 30 }
+  ];
+  var ms = loadJSON('chkobba.missions', null);
+  function freshMissions() { if (!ms || ms.date !== today()) ms = { date: today(), prog: {}, claimed: {} }; }
+  freshMissions();
+  var Missions = {
+    track: function (id, n) {
+      freshMissions();
+      var m = MISSIONS.filter(function (x) { return x.id === id; })[0];
+      if (!m) return;
+      ms.prog[id] = Math.min(m.goal, (ms.prog[id] || 0) + (n || 1));
+      saveJSON('chkobba.missions', ms);
+      Missions.refresh();
+    },
+    claimable: function () {
+      freshMissions();
+      return MISSIONS.filter(function (m) { return (ms.prog[m.id] || 0) >= m.goal && !ms.claimed[m.id]; }).length;
+    },
+    refresh: function () { var b = $('missionBadge'); if (b) { var n = Missions.claimable(); b.textContent = n || ''; b.classList.toggle('show', n > 0); } }
+  };
+  function openMissions() {
+    freshMissions();
+    function render(sh) {
+      sh.querySelector('#missionList').innerHTML = MISSIONS.map(function (m) {
+        var p = ms.prog[m.id] || 0, done = p >= m.goal, got = !!ms.claimed[m.id];
+        var act = got ? '<span class="m-done">✓</span>' : done ? '<button class="btn small lime" data-claim="' + m.id + '">' + t('claim') + '</button>'
+          : '<span class="m-reward">' + COIN + m.reward + '</span>';
+        return '<div class="mission' + (got ? ' got' : '') + '"><div class="m-text"><b>' + t('m_' + m.id, { n: m.goal }) + '</b>' +
+          '<div class="m-bar"><i style="width:' + (100 * p / m.goal) + '%"></i><span>' + p + ' / ' + m.goal + '</span></div></div>' + act + '</div>';
+      }).join('');
+      sh.querySelectorAll('[data-claim]').forEach(function (b) {
+        b.onclick = function () {
+          var m = MISSIONS.filter(function (x) { return x.id === b.dataset.claim; })[0];
+          if (!m || ms.claimed[m.id] || (ms.prog[m.id] || 0) < m.goal) return;
+          ms.claimed[m.id] = 1; saveJSON('chkobba.missions', ms);
+          Wallet.add(m.reward, 'mission:' + m.id); Sfx.coin();
+          var r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, ['🪙', '✨'], 8, 60);
+          Missions.refresh(); render(sh);
+        };
+      });
+    }
+    Modal.open('<h2>' + t('missions') + '</h2><p class="sheet-note">' + t('missionsNote') + '</p><div class="mission-list" id="missionList"></div>' +
+      '<div class="sheet-actions"><button class="btn" data-close>' + t('close') + '</button></div>', { wide: true, onMount: render });
+  }
+
+  /* ---------------- Shop (tables) ---------------- */
+  function T_(id, price, file, ar, en, group) { return { id: id, price: price, img: 'assets/tables/' + file, name: { ar: ar, en: en }, group: group || 'design' }; }
+  var TABLES = [
+    T_('green', 0, 'green.webp', 'الطاولة الخضراء', 'Green table'),
+    T_('red', 5, 'red.webp', 'الطاولة الحمراء', 'Red table'),
+    T_('classic', 15, 'classic.webp', 'الكلاسيكية', 'Classic'),
+    T_('oval', 15, 'oval.webp', 'البيضاوية الذهبية', 'Golden oval'),
+    T_('goldrim', 15, 'goldrim.webp', 'الإطار الذهبي', 'Gold rim'),
+    T_('corners', 15, 'corners.webp', 'الزوايا الذهبية', 'Gold corners'),
+    T_('mint', 20, 'mint.webp', 'الجلد الأخضر', 'Mint leather'),
+    T_('field', 20, 'field.webp', 'الملعب', 'Football field'),
+    T_('cream', 20, 'cream.webp', 'الكريمية', 'Cream'),
+    T_('tricolor', 20, 'tricolor.webp', 'الألوان الثلاثة', 'Tricolor'),
+    T_('aces', 25, 'aces.webp', 'الآسات', 'Four aces'),
+    T_('chkobba', 25, 'chkobba.webp', 'شعار شكبة', 'Chkobba logo'),
+    // club tables
+    T_('est', 30, 'est.webp', 'الترجي الرياضي', 'Espérance', 'club'),
+    T_('ca', 30, 'ca.webp', 'النادي الإفريقي', 'Club Africain', 'club'),
+    T_('ess', 30, 'ess.webp', 'النجم الساحلي', 'Étoile du Sahel', 'club'),
+    T_('css', 30, 'css.webp', 'النادي الصفاقسي', 'CS Sfaxien', 'club'),
+    T_('st', 30, 'st.webp', 'الملعب التونسي', 'Stade Tunisien', 'club'),
+    T_('usm', 30, 'usm.webp', 'الاتحاد المنستيري', 'US Monastir', 'club'),
+    T_('cab', 30, 'cab.webp', 'النادي البنزرتي', 'CA Bizertin', 'club'),
+    T_('real', 30, 'real.webp', 'ريال مدريد', 'Real Madrid', 'club'),
+    T_('barca', 30, 'barca.jpg', 'برشلونة', 'Barcelona', 'club'),
+    T_('lfc', 30, 'lfc.jpg', 'ليفربول', 'Liverpool', 'club')
+  ];
+  function tableName(x) { return x.name[I18n.lang] || x.name.ar; }
+  // Card backs: every skin has a normal back and a chkobba-pile version (assets/cards/back[-skin][-chkobba].png).
+  var BACKS = [
+    { id: 'classic', price: 0 },
+    { id: 'yellow', price: 10 },
+    { id: 'red', price: 10 },
+    { id: 'navy', price: 10 },
+    { id: 'mosaic', price: 15, name: { ar: 'الفسيفساء', en: 'Mosaic' } },
+    { id: 'suits', price: 15, name: { ar: 'الأشكال', en: 'Suits' } },
+    { id: 'pixel', price: 15, name: { ar: 'البكسل', en: 'Pixel suits' } },
+    { id: 'pink', price: 15, name: { ar: 'الوردي', en: 'Pink' } },
+    { id: 'goldstar', price: 15, name: { ar: 'النجمة الذهبية', en: 'Gold star' } },
+    { id: 'navystar', price: 15, name: { ar: 'النجمة الكحلية', en: 'Navy star' } },
+    { id: 'shards', price: 20, name: { ar: 'الشظايا', en: 'Shards' } }
+  ];
+  // Animated emotes (sprite strips in assets/emotes, 23 frames each). Owned id = 'e-' + emote.
+  // frames = sprite frames, dur = seconds for one play, loops = plays per send, sound = has assets/emotes/<id>.mp3
+  var ANIM = [
+    { id: 'haah', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'HAAH' },
+    { id: 'haha', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'HAHA' },
+    { id: 'hmm', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'HMMM' },
+    { id: 'puff', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'PUFF' },
+    { id: 'wa33', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'WA33' },
+    // animated stickers with their own sound (10 fps, length matches the sound)
+    { id: 'g61', price: 30, frames: 50, dur: 5.17, loops: 1, sound: true, name: 'GE61' },
+    { id: 'g62', price: 30, frames: 41, dur: 4.21, loops: 1, sound: true, name: 'GE62' },
+    { id: 'g63', price: 30, frames: 39, dur: 4.08, loops: 1, sound: true, name: 'GE63' },
+    { id: 'g64', price: 30, frames: 52, dur: 5.36, loops: 1, sound: true, name: 'GE64' },
+    { id: 'g65', price: 30, frames: 29, dur: 3.06, loops: 1, sound: true, name: 'GE65' },
+    { id: 'g66', price: 30, frames: 25, dur: 2.66, loops: 1, sound: true, name: 'GE66' },
+    { id: 'g67', price: 30, frames: 46, dur: 4.75, loops: 1, sound: true, name: 'GE67' },
+    { id: 'g610', price: 30, frames: 53, dur: 5.46, loops: 1, sound: true, name: 'GE610' },
+    { id: 'g611', price: 30, frames: 22, dur: 2.38, loops: 1, sound: true, name: 'GE611' }
+  ];
+  function animById(id) { return ANIM.filter(function (a) { return a.id === id; })[0]; }
+  function spriteStyle(a, loops) {
+    return 'background-image:url(assets/emotes/' + a.id + '.png);animation:emoteSprite ' + a.dur + 's steps(' + a.frames + ', jump-none) ' + (loops || 'infinite');
+  }
+  setTimeout(function () { ANIM.forEach(function (a) { var im = new Image(); im.src = 'assets/emotes/' + a.id + '.png'; }); }, 2500);
+  function backImg(id, chk) { return 'assets/cards/back' + (id === 'classic' ? '' : '-' + id) + (chk ? '-chkobba' : '') + '.png'; }
+
+  var SHOP_KEY = 'chkobba.shop', shop = { owned: ['green', 'b-classic'], table: 'green', back: 'classic' };
+  try { var rs = JSON.parse(localStorage.getItem(SHOP_KEY) || 'null'); if (rs && Array.isArray(rs.owned)) shop = rs; } catch (e) { /* ignore */ }
+  ['green', 'b-classic'].forEach(function (id) { if (shop.owned.indexOf(id) < 0) shop.owned.push(id); });
+  if (shop.owned.indexOf(shop.table) < 0) shop.table = 'green';
+  if (!shop.back || shop.owned.indexOf('b-' + shop.back) < 0) shop.back = 'classic';
+  // noSync = don't send the chosen table/back to the server (e.g. when the data just came from it)
+  function saveShop(noSync) {
+    try { localStorage.setItem(key(SHOP_KEY), JSON.stringify(shop)); } catch (e) { /* ignore */ }
+    applyTable();
+    if (cloud && !noSync) cloud.equip(shop.table, shop.back).catch(function () { /* keep local choice */ });
+  }
+
+  // Signed in: take coins, stats and purchases from the server row.
+  function applyServer(row) {
+    coins = row.coins; saveCoins();
+    stats.stars = row.stars; stats.wins = row.wins; stats.matches = row.matches; stats.chk = row.chk; saveStats();
+    shop.owned = (row.owned || []).slice();
+    ['green', 'b-classic'].forEach(function (id) { if (shop.owned.indexOf(id) < 0) shop.owned.push(id); });
+    shop.table = row.table_id || 'green'; shop.back = row.back_id || 'classic';
+    saveShop(true);
+    if (shopView) renderShop();
+  }
+  function setCloud(c) { cloud = c; }
+  function tableById(id) { return TABLES.filter(function (x) { return x.id === id; })[0] || TABLES[0]; }
+  function applyTable() {
+    var g = $('game'); if (!g) return;
+    var cur = tableById(shop.table);
+    TABLES.forEach(function (x) { g.classList.remove('table-' + x.id); });
+    g.style.background = 'url(' + cur.img + ') center / cover no-repeat, #0f5a33';
+    if (window.Cards && Cards.setBack) Cards.setBack(shop.back);
+  }
+  // only the chosen table is preloaded; shop previews load on demand
+
+  /* ---------- Shop: full-screen store with category tabs, product cards and a preview sheet ---------- */
+  var SHOP_TABS = ['table', 'club', 'back', 'emote'];
+  var shopTab = 'table', shopView = null;
+
+  function cardFan(ids) {
+    return '<div class="sp-fan">' + ids.map(function (src, i) { return '<img alt="" src="' + src + '" style="--i:' + (i - (ids.length - 1) / 2) + '">'; }).join('') + '</div>';
+  }
+
+  // Items of one category, with everything the card and the preview need.
+  function shopItems(kind) {
+    if (kind === 'table' || kind === 'club') {
+      return TABLES.filter(function (x) { return (x.group === 'club') === (kind === 'club'); }).map(function (x) {
+        return { kind: 'table', key: x.id, price: x.price, name: tableName(x), selectable: true, on: shop.table === x.id,
+          preview: function (big) {
+            // small cards show the table alone; the big preview adds a little hand at the bottom
+            return '<div class="sp-art table" style="background-image:url(' + x.img + ')">' +
+              (big ? cardFan([Cards.url('h10'), Cards.url('d7'), Cards.url('s1')]) : '') + '</div>';
+          },
+          use: function () { shop.table = x.id; } };
+      });
+    }
+    if (kind === 'emote') {
+      return ANIM.map(function (x) {
+        return { kind: kind, key: 'e-' + x.id, price: x.price, name: x.name, sound: !!x.sound, anim: x,
+          preview: function (big) {
+            return '<div class="sp-art emote"><span class="emote-sprite" style="' + spriteStyle(x, big ? 1 : null) + (big ? ' forwards' : '') + '"></span></div>';
+          },
+          use: function () {} };
+      });
+    }
+    return BACKS.map(function (x) {
+      return { kind: 'back', key: 'b-' + x.id, price: x.price, name: x.name ? (x.name[I18n.lang] || x.name.ar) : t('back_' + x.id), selectable: true, on: shop.back === x.id,
+        preview: function (big) {
+          return '<div class="sp-art backs">' + cardFan(big ? [backImg(x.id), backImg(x.id), backImg(x.id, true)] : [backImg(x.id), backImg(x.id)]) + '</div>';
+        },
+        use: function () { shop.back = x.id; } };
+    });
+  }
+  function findItem(key) { return shopItems('table').concat(shopItems('club'), shopItems('back'), shopItems('emote')).filter(function (it) { return it.key === key; })[0]; }
+  function isOwned(it) { return it.price === 0 || shop.owned.indexOf(it.key) >= 0; }
+
+  function stateHtml(it) {
+    if (it.on) return '<span class="sp-state on">✓ ' + t('inUse') + '</span>';
+    if (isOwned(it)) return it.selectable ? '<button type="button" class="sp-btn use" data-use="' + it.key + '">' + t('use') + '</button>'
+      : '<span class="sp-state owned">✓ ' + t('owned') + '</span>';
+    return '<button type="button" class="sp-btn price" data-buy="' + it.key + '">' + COIN + '<b>' + it.price + '</b></button>';
+  }
+
+  function renderShop() {
+    if (!shopView) return;
+    var items = shopItems(shopTab);
+    shopView.querySelectorAll('.sp-tab').forEach(function (b) {
+      var k = b.dataset.tab, all = shopItems(k), own = all.filter(isOwned).length;
+      b.classList.toggle('on', k === shopTab);
+      b.querySelector('small').textContent = own + '/' + all.length;
+    });
+    shopView.querySelector('.sp-grid').className = 'sp-grid ' + shopTab;
+    shopView.querySelector('.sp-grid').innerHTML = items.map(function (it) {
+      var owned = isOwned(it);
+      return '<div class="sp-card' + (it.on ? ' on' : '') + (owned ? ' owned' : '') + '" data-key="' + it.key + '">' +
+        (it.sound ? '<span class="sp-tag">🔊</span>' : '') + (it.price === 0 ? '<span class="sp-tag free">' + t('free') + '</span>' : '') +
+        '<div class="sp-preview">' + it.preview(false) + '</div>' +
+        '<div class="sp-info"><b>' + it.name + '</b>' + stateHtml(it) + '</div></div>';
+    }).join('');
+    shopView.querySelectorAll('.sp-card').forEach(function (c) {
+      c.onclick = function (e) {
+        var use = e.target.closest('[data-use]');
+        Sfx.unlock(); Sfx.click();
+        if (use) { findItem(use.dataset.use).use(); saveShop(); renderShop(); App.toast(t('equipped')); return; }
+        openShopItem(c.dataset.key);
+      };
+    });
+  }
+
+  // Preview sheet: big preview, then buy / use. Buying happens only here (a second, deliberate tap).
+  function openShopItem(key) {
+    var it = findItem(key);
+    if (!it) return;
+    var owned = isOwned(it);
+    var cat = { table: t('tables'), back: t('cardBacks'), emote: t('animEmotes') }[it.kind];
+    var action = it.on ? '<div class="sp-big-state">✓ ' + t('inUse') + '</div>'
+      : owned ? (it.selectable ? '<button class="btn lime big" id="spUse">' + t('use') + '</button>' : '<div class="sp-big-state">✓ ' + t('owned') + '</div>')
+      : '<button class="btn big sp-buy" id="spBuy">' + t('buy') + ' · ' + COIN + it.price + '</button>';
+    Modal.open('<div class="sp-detail">' +
+      '<div class="sp-cat">' + cat + '</div><h2>' + it.name + (it.sound ? ' 🔊' : '') + '</h2>' +
+      '<div class="sp-stage ' + it.kind + '">' + it.preview(true) + '</div>' +
+      (it.kind === 'emote' ? '<button class="sp-replay" id="spReplay" type="button">▶ ' + t('preview') + '</button>' : '') +
+      '<p class="sp-desc">' + t('desc_' + it.kind) + '</p>' +
+      '<div class="wallet-line">' + COIN + '<b class="coin-count">' + coins + '</b></div>' +
+      '<div class="sheet-actions">' + action + '</div><div class="err" id="spErr"></div></div>', {
+      wide: true, cls: 'shop-sheet',
+      onMount: function (sh) {
+        function play() {
+          if (it.kind !== 'emote') return;
+          var stage = sh.querySelector('.sp-stage'); stage.innerHTML = it.preview(true);
+          if (it.sound) Sfx.playUrl('assets/emotes/' + it.anim.id + '.mp3');
+        }
+        play();
+        var rp = sh.querySelector('#spReplay'); if (rp) rp.onclick = function () { Sfx.unlock(); play(); };
+        var u = sh.querySelector('#spUse');
+        if (u) u.onclick = function () { Sfx.click(); it.use(); saveShop(); Modal.close(); renderShop(); App.toast(t('equipped')); };
+        var b = sh.querySelector('#spBuy');
+        if (b) b.onclick = function () {
+          Sfx.unlock();
+          if (!Wallet.spend(it.price)) {
+            sh.querySelector('#spErr').innerHTML = t('notEnough') + '<br><small>' + t('earnHint') + '</small>';
+            b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return;
+          }
+          Sfx.coin();
+          shop.owned.push(it.key); if (it.selectable) it.use();
+          if (cloud) {
+            // the server checks the price and the balance; its answer becomes the truth
+            saveShop(true);
+            cloud.buy(it.key).then(function () { if (it.selectable) { it.use(); saveShop(); } }, serverFailed);
+          } else saveShop();
+          var r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, ['✨', '🪙', '⭐'], 12, 90);
+          Modal.close(); renderShop();
+          App.toast(t('bought', { item: it.name }));
+        };
+      }
+    });
+  }
+
+  function closeShop() {
+    if (!shopView) return;
+    var v = shopView; shopView = null;
+    v.classList.add('leaving');
+    setTimeout(function () { v.remove(); }, 220);
+  }
+
+  function openShop(tab) {
+    if (tab) shopTab = tab;
+    if (shopView) { renderShop(); return; }
+    var v = shopView = document.createElement('div');
+    v.className = 'shop-view';
+    v.innerHTML = '<div class="menu-bg"></div>' +
+      '<header class="mbar top sp-top">' +
+        '<button class="exit-icon bar" id="spClose" type="button" aria-label="back"></button>' +
+        '<div class="title-pill small">' + t('shop') + '</div>' +
+        '<div class="sp-wallet">' + COIN + '<b class="coin-count">' + coins + '</b></div>' +
+      '</header>' +
+      '<nav class="sp-tabs">' + SHOP_TABS.map(function (k) {
+        var icon = { table: '🟩', club: '⚽', back: '🂠', emote: '😂' }[k];
+        var label = { table: t('tables'), club: t('clubTables'), back: t('cardBacks'), emote: t('animEmotes') }[k];
+        return '<button type="button" class="sp-tab" data-tab="' + k + '"><span class="ic">' + icon + '</span><b>' + label + '</b><small></small></button>';
+      }).join('') + '</nav>' +
+      '<div class="sp-body"><div class="sp-grid"></div></div>';
+    document.getElementById('app').appendChild(v);
+    var bg = document.querySelector('#menu .menu-bg'); if (bg) v.querySelector('.menu-bg').innerHTML = bg.innerHTML;
+    v.querySelector('#spClose').innerHTML = '<svg viewBox="0 0 64 64" fill="currentColor"><path d="M8 10l22-5v56L8 56z"/><path d="M34 8h10a4 4 0 014 4v10h-5v-9h-9zM34 51h9v-9h5v10a4 4 0 01-4 4H34z"/><path d="M40 29h14v-7l10 10-10 10v-7H40z"/></svg>';
+    v.querySelector('#spClose').onclick = function () { Sfx.click(); closeShop(); };
+    v.querySelectorAll('.sp-tab').forEach(function (b) {
+      b.onclick = function () { Sfx.click(); shopTab = b.dataset.tab; renderShop(); v.querySelector('.sp-body').scrollTop = 0; };
+    });
+    renderShop();
+  }
+  function ownsEmote(id) { return shop.owned.indexOf('e-' + id) >= 0; }
+
+  /* ---------------- Gifts ---------------- */
+  var GIFTS = {
+    kiss: { e: '💋', price: 5 },
+    coffee: { e: '☕', price: 10 },
+    drink: { e: '🥤', price: 15 },
+    tomato: { e: '🍅', price: 5 },
+    crown: { e: '👑', price: 50 },
+    juice: { e: '🧃', price: 8 },
+    rose: { e: '🌹', price: 10 },
+    choco: { e: '🍫', price: 12 },
+    ring: { e: '💍', price: 30 },
+    box: { e: '🎁', price: 100, gives: 80 } // the receiver gets 80 coins in their own wallet
+  };
+  var GIFT_ORDER = ['kiss', 'rose', 'coffee', 'juice', 'drink', 'choco', 'tomato', 'ring', 'crown', 'box'];
+  var giftLock = false;
+
+  function openGiftPicker(name, onPick, toUid) {
+    var html = '<h2>' + t('giftTo', { name: escHtml(name) }) + '</h2>' +
+      '<div class="wallet-line">' + COIN + '<b class="coin-count">' + coins + '</b></div>' +
+      '<div class="gift-grid">' + GIFT_ORDER.map(function (id) {
+        var g = GIFTS[id];
+        return '<button type="button" class="gift-btn' + (g.gives ? ' special' : '') + '" data-g="' + id + '"' + (coins < g.price ? ' data-poor="1"' : '') + '>' +
+          (g.gives ? '<span class="gives">+' + g.gives + ' ' + t('forThem') + '</span>' : '') +
+          '<span class="ge">' + g.e + '</span><b>' + t('g_' + id) + '</b><small>' + COIN + g.price + '</small></button>';
+      }).join('') + '</div><div class="err" id="giftErr"></div>';
+    Modal.open(html, {
+      onMount: function (sh) {
+        sh.querySelectorAll('.gift-btn').forEach(function (b) {
+          b.onclick = function () {
+            Sfx.unlock();
+            if (giftLock) return;
+            var g = GIFTS[b.dataset.g];
+            if (!Wallet.spend(g.price, 'gift:' + b.dataset.g, toUid)) {
+              sh.querySelector('#giftErr').textContent = t('notEnough');
+              b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+              return;
+            }
+            giftLock = true; setTimeout(function () { giftLock = false; }, 1200);
+            Modal.close();
+            onPick(b.dataset.g);
+          };
+        });
+      }
+    });
+  }
+
+  function center(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+
+  function fxEl(cls, html, x, y) {
+    var el = document.createElement('div');
+    el.className = cls;
+    el.innerHTML = html;
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    $('fx').appendChild(el);
+    return el;
+  }
+
+  function burst(x, y, chars, n, spread) {
+    for (var i = 0; i < n; i++) {
+      var a = (Math.PI * 2 * i) / n + Math.random() * .5, d = (spread || 60) * (.6 + Math.random() * .6);
+      var p = fxEl('gift-particle', chars[i % chars.length], x, y);
+      var anim = p.animate([
+        { transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 },
+        { transform: 'translate(calc(-50% + ' + Math.cos(a) * d + 'px), calc(-50% + ' + (Math.sin(a) * d - 20) + 'px)) scale(1)', opacity: 1, offset: .6 },
+        { transform: 'translate(calc(-50% + ' + Math.cos(a) * d * 1.2 + 'px), calc(-50% + ' + (Math.sin(a) * d + 10) + 'px)) scale(.8)', opacity: 0 }
+      ], { duration: 1100 + Math.random() * 400, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+      (function (el) { anim.finished.then(function () { el.remove(); }, function () { el.remove(); }); setTimeout(function () { el.remove(); }, 2000); })(p);
+    }
+  }
+
+  function linger(el, ms) {
+    setTimeout(function () {
+      var a = el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.6)' }], { duration: 400, fill: 'forwards' });
+      a.finished.then(function () { el.remove(); }, function () { el.remove(); });
+      setTimeout(function () { el.remove(); }, 600);
+    }, ms);
+  }
+
+  function impact(id, p, toRect) {
+    Sfx.gift(id);
+    var g = GIFTS[id];
+    if (id === 'kiss') {
+      var k = fxEl('gift-stay kiss', g.e, p.x, p.y);
+      burst(p.x, p.y, ['❤️', '💕', '💖'], 9, 70);
+      linger(k, 1800);
+    } else if (id === 'coffee' || id === 'drink') {
+      var c = fxEl('gift-stay ' + id, g.e + '<i></i><i></i><i></i>', p.x, p.y - 6);
+      linger(c, 2600);
+    } else if (id === 'tomato') {
+      var s = fxEl('splat', '<svg viewBox="0 0 120 120"><path fill="#d8261a" d="M60 18c8 0 9 14 17 12s12-13 18-7-4 14 2 20 17 3 17 12-13 8-14 15 11 13 5 19-16-1-21 5 0 17-9 18-9-12-16-10-10 13-17 9 1-14-5-19-17 2-19-7 11-11 9-17-14-9-10-16 15 0 18-6-2-17 5-21 14 7 20 2 2-18 9-18z"/><circle fill="#ff6a4d" cx="50" cy="50" r="10" opacity=".7"/><circle fill="#ffe08a" cx="72" cy="62" r="3"/><circle fill="#ffe08a" cx="56" cy="74" r="3"/><circle fill="#ffe08a" cx="44" cy="62" r="2.5"/><circle fill="#ffe08a" cx="70" cy="44" r="2.5"/></svg>', p.x, p.y);
+      s.style.width = s.style.height = Math.max(90, toRect.height * 2.4) + 'px';
+      burst(p.x, p.y, ['•'], 10, 60);
+      linger(s, 2400);
+    } else if (id === 'crown') {
+      var cr = fxEl('gift-stay crown', g.e, p.x, toRect.top - 4);
+      burst(p.x, toRect.top, ['✨', '⭐', '✨'], 10, 80);
+      linger(cr, 3600);
+    } else if (id === 'juice') {
+      var j = fxEl('gift-stay drink', g.e + '<i></i><i></i><i></i>', p.x, p.y - 6);
+      burst(p.x, p.y, ['🍊', '💧'], 6, 50);
+      linger(j, 2400);
+    } else if (id === 'rose') {
+      var ro = fxEl('gift-stay rose', g.e, p.x, p.y);
+      burst(p.x, p.y, ['🌸', '❤️', '🌸'], 10, 75);
+      linger(ro, 2200);
+    } else if (id === 'choco') {
+      var ch = fxEl('gift-stay', g.e, p.x, p.y);
+      burst(p.x, p.y, ['🍫', '✨'], 7, 55);
+      linger(ch, 2200);
+    } else if (id === 'ring') {
+      var ri = fxEl('gift-stay ring', g.e, p.x, p.y);
+      burst(p.x, p.y, ['💎', '✨', '💖'], 12, 85);
+      linger(ri, 3000);
+    } else if (id === 'box') {
+      var bx = fxEl('gift-stay box', g.e, p.x, p.y);
+      setTimeout(function () {
+        bx.classList.add('open');
+        burst(p.x, p.y, ['🪙', '🪙', '✨'], 16, 110);
+        var lbl = fxEl('box-amount', '+' + g.gives + ' ' + COIN, p.x, p.y - 40);
+        setTimeout(function () { lbl.remove(); }, 1800);
+        Sfx.coin();
+      }, 700);
+      linger(bx, 1400);
+    }
+  }
+
+  // Animate a gift flying from one rect to another (rects in viewport coords).
+  function fly(id, fromRect, toRect, onLanded) {
+    var g = GIFTS[id];
+    if (!g || !fromRect || !toRect) return;
+    var a = center(fromRect), b = center(toRect);
+    var lift = Math.max(90, Math.abs(a.x - b.x) * .25);
+    var mid = { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - lift };
+    var el = fxEl('gift-fly', g.e, 0, 0);
+    Sfx.whoosh();
+    var anim = el.animate([
+      { transform: 'translate(' + a.x + 'px,' + a.y + 'px) translate(-50%,-50%) scale(.4) rotate(0deg)' },
+      { transform: 'translate(' + mid.x + 'px,' + mid.y + 'px) translate(-50%,-50%) scale(1.5) rotate(200deg)', offset: .5 },
+      { transform: 'translate(' + b.x + 'px,' + b.y + 'px) translate(-50%,-50%) scale(1) rotate(360deg)' }
+    ], { duration: 850, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
+    var done = false;
+    // Glow tail: drop fading light blobs along the path every frame while the gift flies.
+    var last = null;
+    (function trail() {
+      if (done) return;
+      var r = el.getBoundingClientRect();
+      if (r.width) {
+        var p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        var from = last || p, dist = Math.hypot(p.x - from.x, p.y - from.y), steps = Math.max(1, Math.ceil(dist / 9));
+        for (var i = 1; i <= steps; i++) {
+          var k = i / steps;
+          var tr = fxEl('gift-trail', '', from.x + (p.x - from.x) * k, from.y + (p.y - from.y) * k);
+          (function (node) { setTimeout(function () { node.remove(); }, 650); })(tr);
+        }
+        last = p;
+      }
+      requestAnimationFrame(trail);
+    })();
+    function land() {
+      if (done) return; done = true; el.remove();
+      var fl = fxEl('gift-flash', '', b.x, b.y); setTimeout(function () { fl.remove(); }, 700);
+      impact(id, b, toRect);
+      if (onLanded) setTimeout(onLanded, id === 'crown' ? 3600 : 1800);
+    }
+    anim.finished.then(land, land);
+    setTimeout(land, 950);
+  }
+
+  /* ---------------- Jukebox (YouTube, shared by everyone in the room) ---------------- */
+  var MAX_MS = 5 * 60 * 1000, MUSIC_PRICE = 5;
+  var yt = { api: null, player: null, id: '', by: '', mine: false, endAt: 0, timer: 0, tapTimer: 0, muted: false, volume: 0.7 };
+
+  function parseId(s) {
+    s = String(s || '').trim();
+    if (/^[\w-]{11}$/.test(s)) return s;
+    var m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/.exec(s);
+    return m ? m[1] : '';
+  }
+
+  function loadApi() {
+    if (yt.api) return yt.api;
+    yt.api = new Promise(function (resolve, reject) {
+      if (window.YT && window.YT.Player) { resolve(); return; }
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () { if (prev) prev(); resolve(); };
+      var s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.onerror = function () { yt.api = null; reject(); };
+      document.head.appendChild(s);
+      setTimeout(function () { if (!(window.YT && window.YT.Player)) { yt.api = null; reject(); } }, 15000);
+    });
+    return yt.api;
+  }
+
+  function fmt(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+
+  function tickJukebox() {
+    if (!yt.id) return;
+    var left = yt.endAt - Date.now();
+    var p = yt.player;
+    if (p && p.getDuration && p.getCurrentTime) {
+      var d = p.getDuration() * 1000, c = p.getCurrentTime() * 1000;
+      if (d > 0) left = Math.min(left, d - c);
+    }
+    $('jbTime').textContent = fmt(left);
+    if (Date.now() >= yt.endAt) Jukebox.stop();
+  }
+
+  function failed() {
+    var mine = yt.mine;
+    Jukebox.stop();
+    if (mine) { Wallet.add(MUSIC_PRICE, 'refund_music'); App.toast(t('ytErrorRefund')); }
+    else App.toast(t('ytError'));
+  }
+
+  var Jukebox = {
+    MAX_MS: MAX_MS, PRICE: MUSIC_PRICE,
+    parseId: parseId,
+    current: function () { return yt.id ? { id: yt.id, by: yt.by } : null; },
+    play: function (id, byName, mine) {
+      if (!parseId(id)) return;
+      Jukebox.stop(true);
+      yt.id = id; yt.by = byName; yt.mine = !!mine; yt.endAt = Date.now() + MAX_MS;
+      Music.quiet(true);
+      var box = $('jukebox');
+      box.classList.add('show');
+      box.classList.remove('needs-tap');
+      $('jbBy').textContent = byName;
+      $('jbTime').textContent = fmt(MAX_MS);
+      App.toast(t('musicBy', { name: byName }));
+      clearInterval(yt.timer); yt.timer = setInterval(tickJukebox, 500);
+      loadApi().then(function () {
+        if (yt.id !== id) return;
+        var slot = $('jbVideo');
+        slot.innerHTML = '<div id="ytSlot"></div>';
+        yt.player = new YT.Player('ytSlot', {
+          width: 160, height: 90, videoId: id,
+          playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3 },
+          events: {
+            onReady: function (e) {
+              if (yt.id !== id) return;
+              e.target.setVolume(Math.round(yt.volume * 100));
+              if (yt.muted) e.target.mute(); else e.target.unMute();
+              e.target.playVideo();
+              clearTimeout(yt.tapTimer);
+              yt.tapTimer = setTimeout(function () {
+                // Autoplay with sound can be blocked until this viewer taps the page.
+                var st = yt.player && yt.player.getPlayerState ? yt.player.getPlayerState() : -1;
+                if (yt.id === id && st !== 1 && st !== 3) $('jukebox').classList.add('needs-tap');
+              }, 3000);
+            },
+            onStateChange: function (e) {
+              if (yt.id !== id) return;
+              if (e.data === 1) $('jukebox').classList.remove('needs-tap');
+              if (e.data === 0) Jukebox.stop();
+            },
+            onError: function () { if (yt.id === id) failed(); }
+          }
+        });
+      }, function () { if (yt.id === id) failed(); });
+    },
+    stop: function (silent) {
+      clearInterval(yt.timer); clearTimeout(yt.tapTimer);
+      if (yt.player) { try { yt.player.destroy(); } catch (e) { /* ignore */ } }
+      yt.player = null; yt.id = ''; yt.by = ''; yt.mine = false;
+      var v = $('jbVideo'); if (v) v.innerHTML = '';
+      var box = $('jukebox'); if (box) box.classList.remove('show', 'needs-tap');
+      if (!silent) Music.quiet(false);
+    },
+    setVolume: function (v) {
+      yt.volume = v;
+      if (yt.player && yt.player.setVolume) { try { yt.player.setVolume(Math.round(v * 100)); } catch (e) { /* ignore */ } }
+    },
+    setMuted: function (m) {
+      yt.muted = !!m;
+      if (yt.player && yt.player.mute) { try { if (m) yt.player.mute(); else yt.player.unMute(); } catch (e) { /* ignore */ } }
+    },
+    tap: function () {
+      if (yt.player && yt.player.playVideo) { try { yt.player.unMute(); yt.player.playVideo(); } catch (e) { /* ignore */ } }
+      $('jukebox').classList.remove('needs-tap');
+    }
+  };
+
+  function openMusicSheet(onConfirm) {
+    var now = Jukebox.current();
+    var html = '<div class="mu">' +
+      '<div class="mu-head"><span class="mu-disc"><i></i></span><h2>' + t('chooseMusic') + '</h2></div>' +
+      '<div class="mu-chips"><span>🎧 ' + t('muEveryone') + '</span><span>⏱ ' + t('muMax') + '</span><span>' + COIN + ' ' + MUSIC_PRICE + '</span></div>' +
+      (now ? '<div class="mu-now">♪ ' + t('musicReplace', { name: escHtml(now.by) }) + '</div>' : '') +
+      '<div class="mu-input"><span class="mu-yt">▶</span>' +
+        '<input id="ytUrl" dir="ltr" autocomplete="off" spellcheck="false" placeholder="' + t('muPaste') + '">' +
+        '<button type="button" class="mu-paste" id="ytPaste">' + t('paste') + '</button></div>' +
+      '<div class="mu-card" id="ytCard">' +
+        '<div class="mu-thumb" id="ytThumb"><span class="mu-empty">🎵</span></div>' +
+        '<div class="mu-status" id="ytStatus">' + t('muWaiting') + '</div>' +
+      '</div>' +
+      '<button class="btn lime big mu-go" id="ytGo" disabled><span>' + t('muPlay') + '</span><span class="mu-price">' + COIN + MUSIC_PRICE + '</span></button>' +
+      '<div class="mu-wallet">' + t('muBalance') + ' ' + COIN + '<b class="coin-count">' + coins + '</b></div>' +
+      '<div class="err" id="ytErr"></div></div>';
+    Modal.open(html, {
+      cls: 'music-sheet',
+      onMount: function (sh) {
+        var inp = sh.querySelector('#ytUrl'), go = sh.querySelector('#ytGo'), thumb = sh.querySelector('#ytThumb'),
+          status = sh.querySelector('#ytStatus'), card = sh.querySelector('#ytCard'), err = sh.querySelector('#ytErr');
+        var id = '', checkSeq = 0;
+        function setState(s, text) { card.className = 'mu-card ' + s; status.textContent = text; go.disabled = s !== 'ok'; }
+        // verify: the link must contain a YouTube id AND its thumbnail must exist (unknown videos have none)
+        function check() {
+          id = parseId(inp.value); err.textContent = '';
+          var seq = ++checkSeq;
+          if (!inp.value.trim()) { thumb.innerHTML = '<span class="mu-empty">🎵</span>'; setState('', t('muWaiting')); return; }
+          if (!id) { thumb.innerHTML = '<span class="mu-empty">✕</span>'; setState('bad', t('badLink')); return; }
+          setState('checking', t('muChecking'));
+          thumb.innerHTML = '<div class="spinner"></div>';
+          var im = new Image();
+          im.onload = function () {
+            if (seq !== checkSeq) return;
+            if (im.naturalWidth <= 120) { thumb.innerHTML = '<span class="mu-empty">✕</span>'; setState('bad', t('muNotFound')); return; }
+            thumb.innerHTML = ''; thumb.appendChild(im); thumb.insertAdjacentHTML('beforeend', '<span class="mu-play">▶</span>');
+            setState('ok', '✓ ' + t('muOk'));
+          };
+          im.onerror = function () { if (seq === checkSeq) { thumb.innerHTML = '<span class="mu-empty">✕</span>'; setState('bad', t('muNotFound')); } };
+          im.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
+        }
+        inp.oninput = check;
+        sh.querySelector('#ytPaste').onclick = function () {
+          Sfx.click();
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then(function (txt) { inp.value = (txt || '').trim(); check(); }, function () { inp.focus(); });
+          } else inp.focus();
+        };
+        go.onclick = function () {
+          Sfx.unlock();
+          if (!id || go.disabled) return;
+          if (!Wallet.spend(MUSIC_PRICE, 'music')) { err.textContent = t('notEnough'); go.classList.remove('shake'); void go.offsetWidth; go.classList.add('shake'); return; }
+          Sfx.coin();
+          Modal.close();
+          onConfirm(id);
+        };
+        setTimeout(function () { inp.focus(); }, 50);
+      }
+    });
+  }
+
+  function escHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  window.Social = {
+    Wallet: Wallet, GIFTS: GIFTS, Jukebox: Jukebox, COIN: COIN,
+    openShop: openShop, applyTable: applyTable,
+    ANIM: ANIM, animById: animById, spriteStyle: spriteStyle, ownsEmote: ownsEmote,
+    openEmoteShop: function () { openShop('emote'); }, closeShop: closeShop,
+    Stats: Stats, Daily: Daily, Missions: Missions, openDaily: openDaily, openMissions: openMissions,
+    openGiftPicker: openGiftPicker, openMusicSheet: openMusicSheet, fly: fly,
+    applyServer: applyServer, setCloud: setCloud, isCloud: function () { return !!cloud; }
+  };
+})();

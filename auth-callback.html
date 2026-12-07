@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chkobba · login</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b2829; color: #fff; font: 700 18px system-ui, sans-serif; display: grid; place-items: center; text-align: center; }
+</style>
+</head>
+<body>
+<div id="msg">…</div>
+<script>
+/* Google sends the player back here after signing in (tokens are in the URL #hash).
+   In a popup we hand the tokens to the game window and close; otherwise we go back to the game. */
+(function () {
+  var hash = location.hash || '';
+  var p = new URLSearchParams(hash.replace(/^#/, ''));
+  var data = { type: 'chkobba-auth', access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), error: p.get('error_description') || p.get('error') };
+  var msg = document.getElementById('msg');
+  if (window.opener && !window.opener.closed) {
+    try { window.opener.postMessage(data, location.origin); } catch (e) { /* ignore */ }
+    msg.textContent = data.access_token ? '✓' : (data.error || 'Login failed');
+    setTimeout(function () { window.close(); }, data.access_token ? 200 : 2500);
+  } else {
+    location.replace('index.html' + hash);
+  }
+})();
+</script>
+</body>
+</html>

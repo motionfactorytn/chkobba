@@ -1,0 +1,16 @@
+/* Online services. Leave the Supabase values empty to play fully offline (coins saved on this device only).
+   Values from: Supabase Dashboard → Project Settings → API Keys (Project URL + publishable key). */
+window.CHKOBBA_CONFIG = {
+  supabaseUrl: 'https://sikinyfpvcvmnbuwkpsz.supabase.co',
+  supabaseAnonKey: 'sb_publishable_iB5e5AGXkcG30xbDC9ZKHg_s0DD25yR', // public key (safe in the game); never put the secret / service_role key here
+  contactEmail: 'nakazakidha@gmail.com'  // support email shown on privacy.html / terms.html
+};
+
+/* Discord Activity: the game runs on <app_id>.discordsays.com and may only talk to the outside through
+   Discord's proxy (/.proxy/<prefix>), using the URL Mappings set in the Discord Developer Portal:
+     /supabase → sikinyfpvcvmnbuwkpsz.supabase.co   /peerjs → 0.peerjs.com
+     /unpkg → unpkg.com   /jsdelivr → cdn.jsdelivr.net */
+window.IN_DISCORD = /\.discordsays\.com$/.test(location.hostname) || /[?&]frame_id=/.test(location.search);
+if (window.IN_DISCORD) {
+  window.CHKOBBA_CONFIG.supabaseUrl = location.origin + '/.proxy/supabase';
+}

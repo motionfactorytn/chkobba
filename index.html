@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0e5a33">
+  <title>Chkobba · شكبة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&family=Lalezar&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/menu.css">
+  <link rel="stylesheet" href="css/table.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ MENU ============ -->
+  <section id="menu" class="screen active">
+    <div class="menu-bg"></div>
+    <header class="mbar top">
+      <button class="mstat" id="btnCoins" type="button"><span class="coin-stack"><i class="coin"></i><i class="coin"></i></span><b class="coin-count">0</b></button>
+      <button class="mstat" id="btnStars" type="button"><img src="assets/ui/star.png" alt=""><b class="star-count">0</b></button>
+      <button class="mtab" id="btnLang" type="button">EN</button>
+      <span class="spacer"></span>
+      <button class="gear" id="btnSettings" type="button" aria-label="settings" data-icon="gear"></button>
+    </header>
+
+    <button class="login-pill" id="loginPill" type="button"><span class="lp-g">G</span><span data-i18n="loginPill"></span></button>
+    <nav class="mtiles main">
+      <button class="mtile t-info" id="tileRules" type="button">
+        <span class="info-art"><i>i</i></span><span class="mlabel" data-i18n="howTo"></span>
+      </button>
+      <button class="mtile t-missions" id="tileMissions" type="button">
+        <img src="assets/ui/tile-missions.png" alt=""><span class="mlabel" data-i18n="missions"></span><span class="mbadge" id="missionBadge"></span>
+      </button>
+      <button class="mtile t-play" id="tilePlay" type="button">
+        <img src="assets/ui/tile-play.png" alt=""><span class="play-cta" data-i18n="play"></span>
+      </button>
+      <button class="mtile t-shop" id="tileShop" type="button">
+        <img src="assets/ui/tile-shop.png" alt=""><span class="mlabel" data-i18n="shop"></span>
+      </button>
+      <button class="mtile t-exit" id="tileExit" type="button">
+        <img src="assets/ui/tile-exit.png" alt=""><span class="mlabel" data-i18n="exit"></span>
+      </button>
+    </nav>
+
+    <footer class="mbar bottom">
+      <button class="bicon" id="btnProfile" type="button" aria-label="profile"><img src="assets/ui/smile.png" alt=""></button>
+      <button class="bicon gift" id="btnDaily" type="button" aria-label="daily gift"><img src="assets/ui/gift.png" alt=""><span class="bang">!</span></button>
+      <button class="bicon top" id="btnTop" type="button" aria-label="top">
+        <svg viewBox="0 0 64 64"><path d="M32 3l8.6 17.4 19.2 2.8-13.9 13.5 3.3 19.1L32 46.8 14.8 55.8l3.3-19.1L4.2 23.2l19.2-2.8z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><text x="32" y="39" text-anchor="middle" font-family="Lalezar, Arial Black, sans-serif" font-size="15" fill="#222">TOP</text></svg>
+      </button>
+    </footer>
+  </section>
+
+  <!-- ============ MODE SELECT ============ -->
+  <section id="modes" class="screen">
+    <div class="menu-bg"></div>
+    <div class="modes-head">
+      <div class="title-pill">CHKOBBA</div>
+      <p class="mode-desc" id="modeDesc"></p>
+    </div>
+    <nav class="mtiles modes" id="modeTiles">
+      <button class="mtile" data-mode="bot" type="button"><img src="assets/ui/tile-bot.png" alt=""><span class="mlabel" data-i18n="vsComputer"></span></button>
+      <button class="mtile t-online" data-mode="online" type="button">
+        <span class="online-art"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" fill="#f2f4f7" stroke="#5a6472" stroke-width="5"/><path d="M16 50h68M50 16v68M24 32h52M24 68h52" stroke="#5a6472" stroke-width="5" fill="none"/><ellipse cx="50" cy="50" rx="15" ry="34" fill="none" stroke="#5a6472" stroke-width="5"/><ellipse cx="50" cy="52" rx="46" ry="14" fill="none" stroke="#f5a623" stroke-width="6" transform="rotate(-20 50 52)"/></svg></span>
+        <span class="mlabel" data-i18n="online"></span><span class="soon-tag" data-i18n="soon"></span>
+      </button>
+      <button class="mtile" data-mode="friends" type="button"><img src="assets/ui/tile-friends.png" alt=""><span class="mlabel" data-i18n="withFriend"></span></button>
+      <button class="mtile t-shop" data-mode="shop" type="button"><img src="assets/ui/tile-shop.png" alt=""><span class="mlabel" data-i18n="shop"></span><span class="crown-badge">👑</span></button>
+    </nav>
+    <div class="modes-foot">
+      <button class="exit-icon" id="modesBack" type="button" aria-label="back" data-icon="door"></button>
+      <button class="ok-btn" id="modeOk" type="button"><span data-i18n="ok"></span></button>
+      <span class="exit-spacer"></span>
+    </div>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="lobby" class="screen">
+    <div class="menu-bg"></div>
+    <header class="mbar top lobby-top">
+      <button class="exit-icon bar" id="lobbyBack" type="button" data-icon="door" aria-label="back"></button>
+      <div class="title-pill small" data-i18n="lobby"></div>
+      <span class="exit-spacer bar"></span>
+    </header>
+    <div class="lobby-body">
+      <div class="code-card">
+        <div class="code-label" data-i18n="shareCode"></div>
+        <div class="code-value" id="lobbyCode">·····</div>
+        <div class="code-actions">
+          <button class="btn small" id="btnCopyCode" type="button"><span data-icon="copy"></span><span data-i18n="copy"></span></button>
+          <button class="btn small" id="btnShareCode" type="button"><span data-icon="share"></span><span data-i18n="share"></span></button>
+        </div>
+      </div>
+      <div class="lobby-seats" id="lobbySeats"></div>
+      <div class="lobby-controls" id="lobbyControls"></div>
+    </div>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="game" class="screen">
+    <div class="hud">
+      <div class="hud-left">
+        <button class="icon-btn" id="btnLeave" type="button" data-icon="close" aria-label="leave"></button>
+        <button class="icon-btn music-btn" id="btnMusic" type="button" aria-label="choose a music"><span data-icon="music"></span></button>
+      </div>
+      <div class="scoreboard">
+        <div class="sb-team us"><span id="sbUsLabel" data-i18n="us"></span><b id="scoreUs">0</b></div>
+        <div class="sb-target"><span id="sbRound"></span><b id="sbTarget">11</b></div>
+        <div class="sb-team them"><span id="sbThemLabel" data-i18n="them"></span><b id="scoreThem">0</b></div>
+      </div>
+      <div class="hud-right">
+        <button class="gear-btn" id="btnSoundGame" type="button" aria-label="sound"></button>
+        <button class="gear-btn" id="btnGameSettings" type="button" data-icon="gear" aria-label="settings"></button>
+      </div>
+    </div>
+    <div class="board" id="board">
+      <div class="table-oval"></div>
+      <div class="deck corner" id="deck"><span class="deck-count" id="deckCount"></span></div>
+      <div class="table-zone">
+        <div class="table-cards" id="tableCards"></div>
+      </div>
+    </div>
+    <div class="hand-zone">
+      <div class="turn-bar" id="turnBar"><i></i></div>
+      <div class="hint" id="hint"></div>
+      <div class="my-hand" id="myHand"></div>
+      <button class="play-btn" id="playBtn" type="button"></button>
+    </div>
+    <div class="emote-panel" id="emojiBar">
+      <div class="emote-grid" id="emoteGrid"></div>
+      <div class="emote-tabs"><button class="et on" data-tab="emoji" type="button" data-icon="smile" aria-label="emoji"></button><button class="et" data-tab="anim" type="button" aria-label="animated emotes"><span class="et-star">★</span></button><button class="et" data-tab="voice" type="button" data-icon="soundOn" aria-label="emotes with sound"></button></div>
+    </div>
+    <button class="emote-btn" id="btnEmoji" type="button" aria-label="emoji"><span data-icon="smile"></span></button>
+    <div class="jukebox" id="jukebox">
+      <div class="jb-video" id="jbVideo"></div>
+      <div class="jb-info"><span class="jb-note">♪</span><b id="jbBy"></b><span id="jbTime" dir="ltr"></span></div>
+      <button class="jb-tap" id="jbTap" type="button" data-i18n="tapListen"></button>
+    </div>
+    <div class="banner" id="banner"></div>
+  </section>
+
+  <div class="fx-layer" id="fx"></div>
+  <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="js/config.js"></script>
+<script>
+  /* Libraries come from public CDNs; inside a Discord Activity they must go through Discord's proxy. */
+  (function () {
+    var d = window.IN_DISCORD;
+    var unpkg = d ? '/.proxy/unpkg' : 'https://unpkg.com', jsd = d ? '/.proxy/jsdelivr' : 'https://cdn.jsdelivr.net';
+    document.write('<script src="' + unpkg + '/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
+    document.write('<script src="' + jsd + '/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>');
+  })();
+</script>
+<script src="js/i18n.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/social.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/session.js"></script>
+<script src="js/table-fx.js"></script>
+<script src="js/game-ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
