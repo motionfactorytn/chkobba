@@ -52,6 +52,9 @@
 
   function teamOf(seat) { return seat % 2; }
 
+  // The 4th chkobba of the match breaks the table; after that every 2nd one breaks the new table (6th, 8th, 10th…).
+  function isTableBreak(k) { return k === 4 || (k > 4 && (k - 4) % 2 === 0); }
+
   // Per-player totals over the whole match, used for the end-of-match titles.
   function newMatchStats() { return { sevens: 0, aces: 0, dinari: 0, sixes: 0, chk: 0, faults: 0, breaks: 0, big7: 0, kibik: 0 }; }
 
@@ -71,7 +74,7 @@
     };
     for (var i = 0; i < n; i++) {
       var p = opts.players[i] || {};
-      st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, hand: [], captured: [], chk: 0, ms: newMatchStats() });
+      st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, av: p.av || '', hand: [], captured: [], chk: 0, ms: newMatchStats() });
     }
     st.matchChk = 0; // all chkobbas of the match: every 4th one breaks the table
     return st;
@@ -153,7 +156,7 @@
       if (chk) {
         p.chk += 1; p.ms.chk += 1;
         st.matchChk += 1;
-        if (st.matchChk % 4 === 0) p.ms.breaks += 1; // same rule as the table effects: the 4th chkobba shatters it
+        if (isTableBreak(st.matchChk)) p.ms.breaks += 1; // same rule as the table effects
       }
       var haya = c.id === 'd7' || mv.take.indexOf('d7') >= 0;
       events.push({ type: 'capture', seat: seat, card: c.id, take: mv.take.slice(), chkobba: chk, haya: haya });
@@ -242,25 +245,32 @@
     });
   }
 
-  // End-of-match titles: [{ seat, id }]. `spent[seat]` = that player sent a gift or a shop emote this match.
+  // End-of-match titles: exactly one per player, [{ seat, id, n }] (n = tables broken, for the coin penalty).
+  // A player who qualifies for several keeps the highest one in TITLE_ORDER; nobody qualifying → 'wal3a'.
+  // `spent[seat]` = that player sent a gift or a shop emote this match.
+  var TITLE_ORDER = ['kassar', 'chkabji', 'dinari', 'barmila', 'lsousa', 'hseb', 'kibik', 'fakir', 'bhim'];
   function matchTitles(st, spent) {
-    var out = [], P = st.players;
+    var P = st.players;
+    var earned = P.map(function () { return {}; });
     function most(key, id) {
       var best = Math.max.apply(null, P.map(function (p) { return p.ms[key]; }));
-      if (best > 0) P.forEach(function (p, i) { if (p.ms[key] === best) out.push({ seat: i, id: id }); });
+      if (best > 0) P.forEach(function (p, i) { if (p.ms[key] === best) earned[i][id] = true; });
     }
-    most('big7', 'barmila');
-    most('aces', 'lsousa');
+    most('breaks', 'kassar');
     most('chk', 'chkabji');
     most('dinari', 'dinari');
-    most('breaks', 'kassar');
+    most('big7', 'barmila');
+    most('aces', 'lsousa');
     P.forEach(function (p, i) {
-      if (p.ms.kibik > 0) out.push({ seat: i, id: 'kibik' });
-      if (p.ms.faults > 0) out.push({ seat: i, id: 'hseb' });
-      if (!p.ms.sevens && !p.ms.sixes && !p.ms.dinari) out.push({ seat: i, id: 'bhim' });
-      if (p.kind !== 'bot' && !(spent && spent[i])) out.push({ seat: i, id: 'fakir' });
+      if (p.ms.faults > 0) earned[i].hseb = true;
+      if (p.ms.kibik > 0) earned[i].kibik = true;
+      if (p.kind !== 'bot' && !(spent && spent[i])) earned[i].fakir = true;
+      if (!p.ms.sevens && !p.ms.sixes && !p.ms.dinari) earned[i].bhim = true;
     });
-    return out;
+    return P.map(function (p, i) {
+      var id = TITLE_ORDER.filter(function (k) { return earned[i][k]; })[0] || 'wal3a';
+      return { seat: i, id: id, n: id === 'kassar' ? p.ms.breaks : 0 };
+    });
   }
 
   function endRound(st) {
@@ -295,7 +305,7 @@
       table: (st.table || []).map(function (c) { return c.id; }),
       hand: seat >= 0 ? st.players[seat].hand.map(function (c) { return c.id; }) : [],
       players: st.players.map(function (p, i) {
-        return { name: p.name, kind: p.kind, uid: p.uid || null, team: teamOf(i), handCount: p.hand.length, capturedCount: p.captured.length, chk: p.chk };
+        return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', team: teamOf(i), handCount: p.hand.length, capturedCount: p.captured.length, chk: p.chk };
       }),
       teamScores: st.teamScores.slice(),
       events: st.events || [],
@@ -377,6 +387,7 @@
     applyMove: applyMove,
     viewFor: viewFor,
     matchTitles: matchTitles,
+    isTableBreak: isTableBreak,
     botMove: botMove,
     teamOf: teamOf,
     sameSet: sameSet

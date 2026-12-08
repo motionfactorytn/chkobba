@@ -92,7 +92,7 @@
 
   /* ---------- menu ---------- */
   function refreshMenu() {
-    $('btnLang').textContent = I18n.lang === 'ar' ? 'EN' : 'ع';
+    $('btnLang').querySelector('.lang-code').textContent = I18n.lang === 'ar' ? 'EN' : 'ع'; // the language a tap switches to
     $('btnSoundGame').innerHTML = S.sound ? ICONS.soundOn : ICONS.soundOff;
     Social.Wallet.refresh(); Social.Stats.refresh(); Social.Daily.refresh(); Social.Missions.refresh();
   }
@@ -166,7 +166,10 @@
     var u = window.Cloud && Cloud.user();
     var pill = $('loginPill'), prof = $('btnProfile');
     if (pill) pill.classList.toggle('show', !!(window.Cloud && Cloud.enabled && !u));
-    if (prof) prof.innerHTML = u && u.avatar ? '<img class="g-avatar" alt="" referrerpolicy="no-referrer" src="' + esc(u.avatar) + '">' : '<img src="assets/ui/smile.png" alt="">';
+    // top-centre tab: the account picture, or a plain person silhouette when signed out / no picture
+    var ghost = '<span class="avatar-ghost"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="24" fill="#4a4f52"/><circle cx="24" cy="18" r="8.5" fill="#fff"/><path d="M8.5 40c2.5-8 8.6-12 15.5-12s13 4 15.5 12A23.9 23.9 0 0 1 24 48 23.9 23.9 0 0 1 8.5 40z" fill="#fff"/></svg></span>';
+    if (prof) prof.innerHTML = u && u.avatar ? '<img class="g-avatar" alt="" referrerpolicy="no-referrer" src="' + esc(u.avatar) + '">' : ghost;
+    if (prof && u && u.avatar) { var im = prof.querySelector('img'); if (im) im.onerror = function () { prof.innerHTML = ghost; }; }
     if (u && !S.name) { S.name = (u.name || '').split(' ')[0].slice(0, 16); save(); }
     if (Modal.isOpen() && modalState.profile) openProfile();
   }
@@ -312,7 +315,8 @@
   function startSolo() {
     cleanup();
     var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; });
-    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null }];
+    var me = window.Cloud && Cloud.user && Cloud.user();
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
     for (var i = 1; i < S.mode; i++) seats.push({ name: names[i], kind: 'bot' });
     solo = new Session.HostGame({ mode: S.mode, target: S.target, seats: seats, level: S.level });
     GameUI.attach(solo, { canNext: true, onLeave: toMenu });
@@ -510,8 +514,8 @@
       Cloud.init();
       var lp = $('loginPill');
       if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(function () { toast(t('loginFailed')); }); };
-      refreshAccount();
     }
+    refreshAccount(); // fills the profile tab (picture or silhouette) even without an account system
     selectMode('bot');
 
     function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }

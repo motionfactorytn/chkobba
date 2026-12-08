@@ -736,3 +736,20 @@ img { -webkit-user-drag: none; user-select: none; }
 @keyframes giftGlow { from { transform: translate(-50%, -50%) scale(.85); } to { transform: translate(-50%, -50%) scale(1.1); } }
 .gift-dim.out, .gift-rays.out, .gift-glow.out { opacity: 0; }
 .gift-trail.gold { background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(255, 225, 110, .85) 28%, rgba(255, 160, 30, .45) 55%, transparent 72%); width: 70px; height: 70px; }
+
+/* game-style scrollbars everywhere: slim golden pill on a soft dark track, no arrow buttons */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: rgba(0, 0, 0, .22); border-radius: 99px; margin: 10px; }
+::-webkit-scrollbar-thumb {
+  border-radius: 99px; border: 2px solid transparent; background-clip: padding-box;
+  background-color: #ffc93a;
+  background-image: linear-gradient(90deg, #ffe58a, #ffc93a 45%, #e9961c);
+  box-shadow: inset 0 0 0 1px rgba(120, 60, 0, .35);
+}
+::-webkit-scrollbar-thumb:hover { background-image: linear-gradient(90deg, #fff0b0, #ffd257 45%, #f0a42a); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+/* Firefox (no ::-webkit-scrollbar support) */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: #ffc93a rgba(0, 0, 0, .22); }
+}

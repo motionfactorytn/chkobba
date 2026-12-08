@@ -8,10 +8,10 @@
   <!-- fonts are bundled with the game (Discord blocks Google Fonts inside Activities) -->
   <link rel="preload" href="assets/fonts/lalezar-arabic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fonts.css?v=7">
-  <link rel="stylesheet" href="css/style.css?v=7">
-  <link rel="stylesheet" href="css/menu.css?v=7">
-  <link rel="stylesheet" href="css/table.css?v=7">
+  <link rel="stylesheet" href="css/fonts.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/menu.css?v=11">
+  <link rel="stylesheet" href="css/table.css?v=11">
 </head>
 <body>
 <div id="app">
@@ -22,7 +22,7 @@
     <header class="mbar top">
       <button class="mstat" id="btnCoins" type="button"><span class="coin-stack"><i class="coin"></i><i class="coin"></i></span><b class="coin-count">0</b></button>
       <button class="mstat" id="btnStars" type="button"><img src="assets/ui/star.png" alt=""><b class="star-count">0</b></button>
-      <button class="mtab" id="btnLang" type="button">EN</button>
+      <button class="mtab avatar-tab" id="btnProfile" type="button" aria-label="profile"></button>
       <span class="spacer"></span>
       <button class="gear" id="btnSettings" type="button" aria-label="settings" data-icon="gear"></button>
     </header>
@@ -47,7 +47,7 @@
     </nav>
 
     <footer class="mbar bottom">
-      <button class="bicon" id="btnProfile" type="button" aria-label="profile"><img src="assets/ui/smile.png" alt=""></button>
+      <button class="bicon lang" id="btnLang" type="button" aria-label="language"><svg viewBox="0 0 64 64"><path d="M8 14c8-3 16-2 24 4v34c-8-6-16-7-24-4z" fill="#fff"/><path d="M56 14c-8-3-16-2-24 4v34c8-6 16-7 24-4z" fill="#e8f3ea"/><path d="M32 18v34" stroke="#1d6b36" stroke-width="2.5"/><path d="M14 24c4-1 9-.5 13 2M14 31c4-1 9-.5 13 2M37 26c4-2.5 9-3 13-2M37 33c4-2.5 9-3 13-2" stroke="#1d6b36" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></svg><span class="lang-code">EN</span></button>
       <button class="bicon gift" id="btnDaily" type="button" aria-label="daily gift"><img src="assets/ui/gift.png" alt=""><span class="bang">!</span></button>
       <button class="bicon top" id="btnTop" type="button" aria-label="top">
         <svg viewBox="0 0 64 64"><path d="M32 3l8.6 17.4 19.2 2.8-13.9 13.5 3.3 19.1L32 46.8 14.8 55.8l3.3-19.1L4.2 23.2l19.2-2.8z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><text x="32" y="39" text-anchor="middle" font-family="Lalezar, Arial Black, sans-serif" font-size="15" fill="#222">TOP</text></svg>
@@ -148,7 +148,7 @@
   <div class="toast" id="toast"></div>
 </div>
 
-<script src="js/config.js?v=7"></script>
+<script src="js/config.js?v=11"></script>
 <!-- Libraries from public CDNs (normal web / itch.io). Inside Discord these are blocked, and the block below loads them through Discord's proxy. -->
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -156,18 +156,18 @@
   if (window.IN_DISCORD) {
     if (typeof Peer === 'undefined') document.write('<script src="/.proxy/unpkg/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
     if (!window.supabase) document.write('<script src="/.proxy/jsdelivr/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>');
-    document.write('<script src="js/vendor/discord-sdk.js?v=7"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
+    document.write('<script src="js/vendor/discord-sdk.js?v=11"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
   }
 </script>
-<script src="js/i18n.js?v=7"></script>
-<script src="js/cards.js?v=7"></script>
-<script src="js/audio.js?v=7"></script>
-<script src="js/engine.js?v=7"></script>
-<script src="js/social.js?v=7"></script>
-<script src="js/cloud.js?v=7"></script>
-<script src="js/session.js?v=7"></script>
-<script src="js/table-fx.js?v=7"></script>
-<script src="js/game-ui.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/i18n.js?v=11"></script>
+<script src="js/cards.js?v=11"></script>
+<script src="js/audio.js?v=11"></script>
+<script src="js/engine.js?v=11"></script>
+<script src="js/social.js?v=11"></script>
+<script src="js/cloud.js?v=11"></script>
+<script src="js/session.js?v=11"></script>
+<script src="js/table-fx.js?v=11"></script>
+<script src="js/game-ui.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>

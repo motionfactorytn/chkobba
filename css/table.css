@@ -299,7 +299,7 @@
 #game.tov-blue { background: url(../assets/tables/blue.webp) center / cover no-repeat, #1b8fc4 !important; }
 #game.tov-gold { background: url(../assets/tables/gold.webp) center / cover no-repeat, #b8900c !important; }
 .table-zone { z-index: 2; }
-.emote-grid.anim { max-height: 232px; overflow-y: auto; scrollbar-width: thin; }
+.emote-grid.anim { max-height: 232px; overflow-y: auto; }
 
 
 /* full-screen L7AYA animation */
@@ -330,3 +330,72 @@
 .title-badge .tn { font-weight: 900; font-size: 13px; color: #ffe9a8; }
 .title-badge small { font-size: 11px; line-height: 1.3; opacity: .78; }
 @keyframes titleIn { from { opacity: 0; transform: scale(.6) translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* titles v2: my title card + one card per title held, with the holders' pictures */
+.titles-head { display: none; }
+.my-title {
+  display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; padding: 12px 16px; border-radius: 20px; color: #fff;
+  background: linear-gradient(135deg, rgba(255, 214, 90, .5), rgba(255, 140, 40, .3));
+  box-shadow: inset 0 0 0 3px #ffd257, 0 0 22px rgba(255, 210, 87, .55), 0 6px 14px rgba(0, 0, 0, .3);
+  animation: titleIn .55s .4s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+.my-title[data-t="wal3a"], .my-title[data-t="bhim"], .my-title[data-t="fakir"], .my-title[data-t="hseb"], .my-title[data-t="kibik"] {
+  background: linear-gradient(135deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .06)); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .35), 0 6px 14px rgba(0, 0, 0, .3);
+}
+.my-title .ti { font-size: 58px; line-height: 1; flex: none; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .35)); }
+.my-title .mt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.my-title small { font-size: 12px; font-weight: 900; opacity: .8; }
+.my-title b { font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; color: #fff3c4; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+.my-title .mt-text > span { font-size: 13px; opacity: .85; }
+.t-coins { flex: none; display: inline-flex; align-items: center; gap: 5px; direction: ltr; padding: 4px 12px; border-radius: 99px; font-family: var(--font-display); font-size: 22px; color: #1d4d2a; background: #b9ff8a; box-shadow: 0 3px 0 #4f9a22; }
+.t-coins.minus { color: #fff; background: #ff6a4d; box-shadow: 0 3px 0 #a8321b; }
+.t-coins .coin { width: 20px; height: 20px; }
+.t-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin-top: 6px; }
+.t-player { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 99px; background: rgba(0, 0, 0, .22); }
+[dir="rtl"] .t-player { padding: 3px 3px 3px 9px; }
+.t-av { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; background: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+.t-av.letter { display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #6fd0ff, #1c7fd0); color: #fff; font-weight: 900; font-size: 14px; }
+.title-badge .tn { font-size: 13px; }
+
+/* my title v3: centred show card — pops in, rotating light rays, shine sweeping across the name */
+.my-title {
+  position: relative; overflow: hidden; isolation: isolate;
+  flex-direction: column; justify-content: center; text-align: center; gap: 2px; padding: 16px 16px 14px;
+  animation: myTitleIn .8s 1s cubic-bezier(.2, 1.6, .35, 1) both;
+}
+.my-title > small { font-size: 13px; font-weight: 900; opacity: .85; letter-spacing: .02em; }
+.my-title .ti { font-size: 70px; line-height: 1.05; margin: 2px 0; animation: myTitleIcon 2.4s 1.8s ease-in-out infinite; }
+.my-title .mt-name {
+  position: relative; display: inline-block; font-family: var(--font-display); font-weight: 400; font-size: 44px; line-height: 1.1;
+  background: linear-gradient(100deg, #fff3c4 0%, #ffd257 40%, #fff 50%, #ffd257 60%, #fff3c4 100%); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(90, 45, 0, .55)) drop-shadow(0 0 14px rgba(255, 210, 87, .55));
+  animation: myTitleShine 2.2s 1.6s linear infinite;
+}
+.my-title:not(.good) .mt-name { background-image: linear-gradient(100deg, #ffffff 0%, #d8f2ff 40%, #fff 50%, #d8f2ff 60%, #ffffff 100%); filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .45)); }
+.my-title .mt-why { font-size: 14px; opacity: .9; margin-bottom: 6px; }
+.my-title .t-coins { animation: myTitleCoins .5s 2.3s cubic-bezier(.2, 1.8, .4, 1) both; }
+.my-title .mt-rays {
+  position: absolute; z-index: -1; left: 50%; top: 46%; width: 620px; height: 620px; transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(rgba(255, 230, 140, .22) 0 10deg, transparent 10deg 26deg);
+  -webkit-mask: radial-gradient(circle, #000 0, transparent 60%); mask: radial-gradient(circle, #000 0, transparent 60%);
+  animation: myTitleRays 9s linear infinite;
+}
+.my-title:not(.good) .mt-rays { background: repeating-conic-gradient(rgba(255, 255, 255, .1) 0 10deg, transparent 10deg 26deg); }
+.my-title::after { /* light sweep across the whole card */
+  content: ''; position: absolute; z-index: 2; top: -20%; bottom: -20%; width: 34%; left: -50%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .45), transparent); transform: skewX(-18deg);
+  animation: myTitleSweep 3s 1.7s ease-in-out infinite;
+}
+@keyframes myTitleIn { 0% { opacity: 0; transform: scale(.3) rotate(-6deg); } 60% { opacity: 1; transform: scale(1.08) rotate(1deg); } 100% { opacity: 1; transform: none; } }
+@keyframes myTitleIcon { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-6deg); } }
+@keyframes myTitleShine { from { background-position: 125% 0; } to { background-position: -125% 0; } }
+@keyframes myTitleRays { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes myTitleSweep { 0% { left: -50%; } 45%, 100% { left: 130%; } }
+@keyframes myTitleCoins { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+.title-badge .t-why { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; opacity: .8; }
+
+.my-title .mt-name { -webkit-text-stroke: 1.6px #5a2d00; filter: drop-shadow(0 3px 0 #3d1e00) drop-shadow(0 0 10px rgba(0, 0, 0, .35)); }
+.my-title:not(.good) .mt-name { -webkit-text-stroke: 1.6px #123a52; filter: drop-shadow(0 3px 0 #0b2433); }
+.my-title.good { background: linear-gradient(135deg, rgba(150, 95, 20, .75), rgba(110, 60, 10, .6)); }
+

@@ -14,6 +14,10 @@
     return s;
   }
 
+  // Account pictures travel with the player's name; only plain https / Discord-proxy image URLs are accepted.
+  function safeAvatar(u) { return typeof u === 'string' && /^(https:\/\/|\/\.proxy\/)[^"'<>\s\\]{1,400}$/.test(u) ? u : ''; }
+  function myAvatar() { var u = window.Cloud && Cloud.user && Cloud.user(); return safeAvatar(u && u.avatar); }
+
   function emitter(obj) {
     obj._h = {};
     obj.on = function (ev, fn) { (obj._h[ev] = obj._h[ev] || []).push(fn); return obj; };
@@ -42,7 +46,7 @@
     var prevSeq = this.st ? this.st.seq : 0;
     this.st = Engine.createMatch({
       mode: this.opts.mode, target: this.opts.target,
-      players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null }; })
+      players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null, av: s.av || '' }; })
     });
     this.st.seq = prevSeq + 1;
     this.spent = {}; // seats that sent a gift or a shop emote this match (else: the "poor" title)
@@ -196,7 +200,7 @@
     var self = this;
     this.name = name;
     this.mode = 2; this.target = 11;
-    this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null }];
+    this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
     this.fixedCode = fixedCode || null;
     this._open(0);
@@ -228,7 +232,7 @@
       conn.on('data', function (msg) {
         m.seen = Date.now();
         if (!msg || typeof msg !== 'object') return;
-        if (msg.t === 'hello') { m.name = String(msg.name || 'Player').slice(0, 16); m.uid = typeof msg.uid === 'string' && /^[0-9a-f-]{36}$/.test(msg.uid) ? msg.uid : null; self._broadcast(); }
+        if (msg.t === 'hello') { m.name = String(msg.name || 'Player').slice(0, 16); m.uid = typeof msg.uid === 'string' && /^[0-9a-f-]{36}$/.test(msg.uid) ? msg.uid : null; m.av = safeAvatar(msg.av); self._broadcast(); }
         else if (msg.t === 'pong') { /* heartbeat */ }
         else if (self.game) self.game.onRemote(self._seatOf(m), msg);
       });
@@ -300,7 +304,7 @@
     var gseats = seats.map(function (s) {
       if (s.kind === 'human') {
         s.member.seat = undefined;
-        return s.member.local ? { name: s.name, kind: 'local', uid: s.member.uid } : { name: s.name, kind: 'remote', conn: s.member.conn, uid: s.member.uid };
+        return s.member.local ? { name: s.name, kind: 'local', uid: s.member.uid, av: s.member.av } : { name: s.name, kind: 'remote', conn: s.member.conn, uid: s.member.uid, av: s.member.av };
       }
       botN++;
       return { name: t('bot') + ' ' + botN, kind: 'bot' };
@@ -329,7 +333,7 @@
       var conn = self.conn = self.peer.connect(PREFIX + code, { reliable: true });
       var opened = false;
       var to = setTimeout(function () { if (!opened) self.emit('error', 'roomNotFound'); }, 12000);
-      conn.on('open', function () { opened = true; clearTimeout(to); conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null }); self.emit('connected'); });
+      conn.on('open', function () { opened = true; clearTimeout(to); conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }); self.emit('connected'); });
       conn.on('data', function (msg) {
         self.lastSeen = Date.now();
         if (!msg || typeof msg !== 'object') return;

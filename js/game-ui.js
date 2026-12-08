@@ -374,7 +374,8 @@
     showBanner(t('chkobba')); Sfx.chkobba();
     // every chkobba cracks the table; the 4th one in the match breaks it and a new table appears
     matchChk++;
-    if (matchChk % 4 === 0) TableFx.shatter(); else TableFx.crack(matchChk % 4);
+    // the 4th chkobba of the match breaks the table, then every 2nd one breaks the new table (6th, 8th…)
+    if (Engine.isTableBreak(matchChk)) TableFx.shatter(); else TableFx.crack(matchChk < 4 ? matchChk : 2);
   }
 
   // Fault: the card lands on the table, the opponent laughs, then the card and the missed sum fly to the opponent.
@@ -602,21 +603,56 @@
   }
 
   // End-of-match titles (computed by the host): one badge per title, mine highlighted.
-  var TITLE_ICON = { barmila: '👑', lsousa: '🦝', chkabji: '🧹', dinari: '💎', kibik: '🛋️', fakir: '🥲', bhim: '🫏', hseb: '🧮', kassar: '🔨' };
+  // Every player ends the match with exactly one title (or "wal3a"). My card is shown big, then every
+  // title that somebody holds, with that player's picture and name. Titles nobody holds are not shown.
+  var TITLE_ICON = { kassar: '🔨', chkabji: '🧹', dinari: '💎', barmila: '👑', lsousa: '🦝', hseb: '🧮', kibik: '🛋️', fakir: '🥲', bhim: '🫏', wal3a: '🔥' };
+  var TITLE_RANK = ['kassar', 'chkabji', 'dinari', 'barmila', 'lsousa', 'hseb', 'kibik', 'fakir', 'bhim', 'wal3a'];
+  var TITLE_PRIZE = { chkabji: 5, dinari: 5, barmila: 5, lsousa: 5 }; // coins for these titles
+  var WIN_BONUS = 5;                                                  // extra coins for the winners
+  var GOOD_TITLE = { kassar: 1, chkabji: 1, dinari: 1, barmila: 1, lsousa: 1 }; // golden card; the rest are the funny ones
+  // the title card's sound: a reward jingle, the table crash for the breaker, a laugh for the funny titles
+  function titleSound(id) { if (id === 'kassar') Sfx.shatter(); else if (GOOD_TITLE[id]) Sfx.reward(); else Sfx.laugh(); }
+  function titleCoins(x) { return x.id === 'kassar' ? -(x.n || 0) : (TITLE_PRIZE[x.id] || 0); }
+  function avatarHtml(p) {
+    if (p.av && /^(https:\/\/|\/\.proxy\/)/.test(p.av)) return '<img class="t-av" alt="" referrerpolicy="no-referrer" src="' + esc(p.av) + '">';
+    return '<span class="t-av letter">' + esc((p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</span>';
+  }
+  function coinTag(n) { return n ? '<span class="t-coins' + (n < 0 ? ' minus' : '') + '">' + (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + Social.COIN + '</span>' : ''; }
   function titlesHtml(v) {
     var list = (v.titles || []).filter(function (x) { return TITLE_ICON[x.id] && v.players[x.seat]; });
     if (!list.length) return '';
-    // my titles first, then the others in seat order
-    list.sort(function (a, b) { return (b.seat === v.mySeat) - (a.seat === v.mySeat) || a.seat - b.seat; });
-    return '<div class="titles"><div class="titles-head">' + t('titlesHead') + '</div><div class="titles-grid">' +
-      list.map(function (x, i) {
-        var me = x.seat === v.mySeat;
-        return '<div class="title-badge' + (me ? ' me' : '') + '" style="--i:' + i + '">' +
-          '<span class="ti">' + TITLE_ICON[x.id] + '</span>' +
-          '<b>' + t('tt_' + x.id) + '</b>' +
-          '<span class="tn">' + (me ? t('you') : esc(v.players[x.seat].name)) + '</span>' +
-          '<small>' + t('td_' + x.id) + '</small></div>';
+    var mine = list.filter(function (x) { return x.seat === v.mySeat; })[0];
+    // one card per title that somebody holds, in priority order, with everyone who holds it
+    var groups = TITLE_RANK.map(function (id) { return { id: id, who: list.filter(function (x) { return x.id === id; }) }; })
+      .filter(function (g) { return g.who.length; });
+    var big = mine ? '<div class="my-title' + (GOOD_TITLE[mine.id] ? ' good' : '') + '" data-t="' + mine.id + '">' +
+      '<i class="mt-rays"></i><small>' + t('yourTitle') + '</small>' +
+      '<span class="ti">' + TITLE_ICON[mine.id] + '</span>' +
+      '<b class="mt-name" data-text="' + t('tt_' + mine.id) + '">' + t('tt_' + mine.id) + '</b>' +
+      '<span class="mt-why">' + t('td_' + mine.id) + '</span>' + coinTag(titleCoins(mine)) + '</div>' : '';
+    return '<div class="titles">' + big + '<div class="titles-grid">' +
+      groups.map(function (g, i) {
+        return '<div class="title-badge' + (mine && mine.id === g.id ? ' me' : '') + '" style="--i:' + i + '">' +
+          '<span class="ti">' + TITLE_ICON[g.id] + '</span><b>' + t('tt_' + g.id) + '</b><small class="t-why">' + t('td_' + g.id) + '</small>' +
+          '<div class="t-who">' + g.who.map(function (x) {
+            var p = v.players[x.seat];
+            return '<span class="t-player">' + avatarHtml(p) + '<span class="tn">' + (x.seat === v.mySeat ? t('you') : esc(p.name)) + '</span></span>';
+          }).join('') + '</div></div>';
       }).join('') + '</div></div>';
+  }
+  // Each device pays / charges only its own player: title prize or table-breaker fine, plus the winners' bonus.
+  function payTitle(v, won) {
+    var mine = (v.titles || []).filter(function (x) { return x.seat === v.mySeat; })[0];
+    if (!mine) return;
+    setTimeout(function () { titleSound(mine.id); }, 1150); // when the title card pops in
+    var c = titleCoins(mine);
+    if (c > 0) setTimeout(function () { earn(c, 'title'); }, 2200);
+    if (c < 0) setTimeout(function () {
+      // the fine is always paid, even if it takes the wallet below zero (shown as a negative number)
+      for (var i = 0; i < -c; i++) Social.Wallet.fine(1, 'kassar');
+      if (window.App) App.toast(t('kassarFine', { n: -c }));
+    }, 2200);
+    if (won) setTimeout(function () { earn(WIN_BONUS, 'winbonus'); }, 3200);
   }
 
   function showMatchResult(v) {
@@ -628,11 +664,12 @@
       setTimeout(function () { earn(20, 'win'); }, 1200);
       Social.Stats.add('wins'); Social.Stats.add('stars'); Social.Missions.track('win');
     }
+    payTitle(v, won);
     var title = v.n === 2 ? (won ? t('youWin') : t('youLose')) : (won ? t('teamWins') : t('teamLoses'));
     if (won) { Sfx.win(); confetti(); } else Sfx.lose();
     var html = '<h2 class="result-title">' + title + '</h2>' +
       '<div class="result-score"><span class="u">' + v.teamScores[v.myTeam] + '</span> – <span class="th">' + v.teamScores[1 - v.myTeam] + '</span></div>' +
-      scoreTable(v) + titlesHtml(v) +
+      titlesHtml(v) + scoreTable(v) +
       '<div class="sheet-actions">' +
       (opts.canNext ? '<button class="btn green" id="btnAgain">' + t('playAgain') + '</button>' : '') +
       '<button class="btn ghost" id="btnMenu">' + t('menu') + '</button></div>' +

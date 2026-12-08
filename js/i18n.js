@@ -122,7 +122,9 @@
       tt_fakir: 'فقير القعدة', td_fakir: 'لم يرسل هدية ولا إيموجي من المتجر',
       tt_bhim: 'بهيم القعدة', td_bhim: 'لم يأكل لا 6 ولا 7 ولا ديناري',
       tt_hseb: 'تعلّم احسب', td_hseb: 'غلط في الأكل في المباراة',
-      tt_kassar: 'كسّار الطواول', td_kassar: 'كسر أكبر عدد من الطاولات',
+      tt_kassar: 'كسّار الطواول', td_kassar: 'كسر أكبر عدد من الطاولات (−1 عملة لكل طاولة)',
+      tt_wal3a: 'ولعة', td_wal3a: 'لم يحقق أي هدف في المباراة',
+      yourTitle: 'لقبك في هذه المباراة', kassarFine: '🔨 كسّار الطواول: −{n} عملة',
       menu: 'القائمة',
       cards: 'ورقة',
       rulesHtml:
@@ -256,7 +258,9 @@
       tt_fakir: 'Table Pauper', td_fakir: 'Sent no gift and no shop emote',
       tt_bhim: 'Table Donkey', td_bhim: 'Took no 6, no 7 and no diamonds',
       tt_hseb: 'Learn to Count', td_hseb: 'Made a capture mistake',
-      tt_kassar: 'Table Breaker', td_kassar: 'Broke the most tables',
+      tt_kassar: 'Table Breaker', td_kassar: 'Broke the most tables (−1 coin per table)',
+      tt_wal3a: 'Wal3a', td_wal3a: 'Reached no goal in this match',
+      yourTitle: 'Your title this match', kassarFine: '🔨 Table Breaker: −{n} coins',
       menu: 'Menu',
       cards: 'cards',
       rulesHtml:

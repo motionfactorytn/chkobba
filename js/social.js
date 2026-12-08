@@ -11,7 +11,7 @@
   var cloud = null;
   function key(k) { return cloud ? k + '.cloud' : k; } // keep the offline wallet separate from the account cache
   var KEY = 'chkobba.coins', START = 100, coins = START;
-  try { var raw = localStorage.getItem(KEY); if (raw !== null && !isNaN(+raw)) coins = Math.max(0, Math.floor(+raw)); } catch (e) { /* ignore */ }
+  try { var raw = localStorage.getItem(KEY); if (raw !== null && !isNaN(+raw)) coins = Math.floor(+raw); } catch (e) { /* ignore */ }
   function saveCoins() {
     try { localStorage.setItem(key(KEY), String(coins)); } catch (e) { /* ignore */ }
     document.querySelectorAll('.coin-count').forEach(function (el) {
@@ -22,7 +22,12 @@
   function serverFailed() { if (cloud) cloud.refresh(); if (window.App) App.toast(t('serverError')); }
   var Wallet = {
     get: function () { return coins; },
-    set: function (c) { coins = Math.max(0, c | 0); saveCoins(); },
+    set: function (c) { coins = c | 0; saveCoins(); }, // can be negative (table-breaker fines)
+    // a fine is always taken, even below zero; the wallet then shows a negative amount
+    fine: function (n, reason) {
+      coins -= n; saveCoins();
+      if (cloud && reason) cloud.spend(reason).then(function (r) { if (r && typeof r.coins === 'number') Wallet.set(r.coins); }, serverFailed);
+    },
     // reason = what the server checks ('chkobba', 'win', 'daily', 'mission:x', 'refund_music')
     add: function (n, reason) {
       coins += n; saveCoins();
