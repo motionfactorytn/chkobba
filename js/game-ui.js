@@ -457,6 +457,7 @@
 
   async function applyView(v) {
     var prev = cur;
+    Social.setRoomSkin(v.skin || null); // online rooms: everyone uses the host's table and card back
     var newRound = v.events.some(function (e) { return e.type === 'roundStart'; });
     var rebuild = !prev || prev.n !== v.n || prev.mySeat !== v.mySeat || prev.round > v.round;
     if (newRound && window.Modal && Modal.isResult()) Modal.close();
@@ -794,7 +795,7 @@
       s.on('toast', function (k, vars) { if (window.App) App.toast(t(k, vars)); });
     },
     push: push,
-    detach: function () { session = null; cur = null; queue = []; deadline = 0; $('fx').innerHTML = ''; Social.Jukebox.stop(); matchChk = 0; TableFx.reset(); },
+    detach: function () { session = null; cur = null; queue = []; deadline = 0; $('fx').innerHTML = ''; Social.Jukebox.stop(); matchChk = 0; Social.setRoomSkin(null); TableFx.reset(); },
     relabel: function () { if (cur) { renderState(cur); } }
   };
   window.GameUI = GameUI;

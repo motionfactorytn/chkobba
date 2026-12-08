@@ -603,3 +603,9 @@
 .discord-btn[disabled] { opacity: .6; }
 .dbg { margin: 10px 0 0; padding: 8px 10px; max-height: 150px; overflow: auto; border-radius: 10px; background: rgba(0,0,0,.35); color: #cfe; font: 12px/1.4 Consolas, monospace; text-align: left; direction: ltr; white-space: pre-wrap; }
 .in-discord .acct.out { display: flex !important; }
+
+/* settings gear image (replaces the old svg everywhere) */
+.gear-img { display: block; width: 34px; height: 36px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); pointer-events: none; }
+.gear-btn .gear-img { width: 30px; height: 32px; }
+@media (max-height: 520px) { .gear-img { width: 28px; height: 30px; } }
+

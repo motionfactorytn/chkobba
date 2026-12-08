@@ -37,10 +37,14 @@
   }
 
   HostGame.prototype._newMatch = function () {
+    // keep the view counter growing across matches: screens drop views whose seq is older than the last one,
+    // so restarting it at 0 made "play again" look frozen
+    var prevSeq = this.st ? this.st.seq : 0;
     this.st = Engine.createMatch({
       mode: this.opts.mode, target: this.opts.target,
       players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null }; })
     });
+    this.st.seq = prevSeq + 1;
   };
 
   HostGame.prototype.start = function () { Engine.startRound(this.st); this._push(); };
@@ -68,6 +72,8 @@
   HostGame.prototype._view = function (seat) {
     var v = Engine.viewFor(this.st, seat);
     v.timeLeft = this.st.deadline ? Math.max(0, this.st.deadline - Date.now()) : 0;
+    // online rooms: everybody sees the host's table and card back
+    if (this.online && window.Social && Social.mySkin) v.skin = Social.mySkin();
     return v;
   };
 

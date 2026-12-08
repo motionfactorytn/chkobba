@@ -9,7 +9,7 @@
     cards: '<svg viewBox="0 0 48 48" fill="none"><rect x="6" y="10" width="20" height="28" rx="4" transform="rotate(-14 16 24)" fill="currentColor" opacity=".35"/><rect x="16" y="8" width="22" height="31" rx="4" fill="currentColor"/><path d="M27 15l4 6-4 6-4-6z" fill="#fff"/></svg>',
     friends: '<svg viewBox="0 0 48 48" fill="currentColor"><circle cx="17" cy="16" r="7"/><path d="M4 38c0-7.7 5.8-12 13-12s13 4.3 13 12z"/><circle cx="33" cy="17" r="6" opacity=".55"/><path d="M31 27c7 0 13 3.6 13 11H33c0-4.3-1.1-8-2-11z" opacity=".55"/></svg>',
     book: '<svg viewBox="0 0 48 48" fill="currentColor"><path d="M8 9c6-2 11-1 16 3v28c-5-4-10-5-16-3z"/><path d="M40 9c-6-2-11-1-16 3v28c5-4 10-5 16-3z" opacity=".55"/></svg>',
-    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4L5.3 5.3"/></svg>',
+    gear: '<img class="gear-img" src="assets/ui/gear.png" alt="" draggable="false">',
     soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>',
     soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -31,7 +31,10 @@
   function save() { try { localStorage.setItem('chkobba.settings', JSON.stringify(S)); } catch (e) { /* ignore */ } }
 
   /* ---------- screens ---------- */
+  var shownScreen = null;
   function show(id) {
+    if (shownScreen && shownScreen !== id) Sfx.swap(); // whoosh when moving between screens
+    shownScreen = id;
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('active', s.id === id); });
   }
 
@@ -44,6 +47,7 @@
       var sh = $('sheet');
       sh.className = 'sheet' + (o.wide ? ' wide' : '') + (o.cls ? ' ' + o.cls : '');
       sh.innerHTML = (o.dismissible === false ? '' : '<button class="icon-btn sheet-close" data-close type="button">' + ICONS.close + '</button>') + html;
+      if (!o.result && !$('modal').classList.contains('open')) Sfx.open(); // swoosh when a panel opens (results have their own jingle)
       $('modal').classList.add('open');
       sh.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { Sfx.click(); Modal.close(); }; });
       if (o.onMount) o.onMount(sh);

@@ -63,7 +63,10 @@
   }
 
   /* ---------- recorded samples (decoded once, played through the effects volume) ---------- */
-  var SAMPLES = { chkobba: 'assets/sfx/chkobba.mp3', haya: 'assets/sfx/haya.mp3', laugh: 'assets/sfx/laugh.mp3' }, buffers = {}, loading = {};
+  var SAMPLES = { chkobba: 'assets/sfx/chkobba.mp3', haya: 'assets/sfx/haya.mp3', laugh: 'assets/sfx/laugh.mp3',
+    // menu / shop sounds
+    click: 'assets/sfx/ui-click.mp3', open: 'assets/sfx/ui-open.mp3', swap: 'assets/sfx/ui-switch.mp3', coin: 'assets/sfx/ui-coin.mp3',
+    equip: 'assets/sfx/ui-equip.mp3', unlock: 'assets/sfx/ui-unlock.mp3', reward: 'assets/sfx/ui-reward.mp3' }, buffers = {}, loading = {};
   function loadSample(name) {
     if (!ctx || buffers[name] || loading[name] || !window.fetch) return;
     loading[name] = true;
@@ -174,7 +177,12 @@
     setEnabled: function (v) { enabled = !!v; Music.sync(); },
     isEnabled: function () { return enabled; },
     setVolume: function (v) { sfxVol = Math.max(0, Math.min(1, v)); if (master) master.gain.setTargetAtTime(0.62 * sfxVol, ctx.currentTime, 0.03); },
-    click: function () { tone(660, 0.06, 'triangle', 0.12); },
+    click: function () { if (!playSample('click')) tone(660, 0.06, 'triangle', 0.12); },
+    open: function () { if (!playSample('open')) sweep(0.25, 600, 2200, 0.25); },        // a panel / sheet opens
+    swap: function () { if (!playSample('swap')) sweep(0.2, 900, 2600, 0.2); },         // moving to another screen or tab
+    equip: function () { if (!playSample('equip')) tone(880, 0.12, 'triangle', 0.12); }, // an item is put in use
+    bought: function () { if (!playSample('unlock')) Sfx.coin(); },                       // an item was bought
+    reward: function () { if (!playSample('reward')) Sfx.coin(); },                       // daily gift / mission reward
     deal: function (i) { noise(0.07, 2400, 1.2, 0.5, (i || 0) * 0.07); },
     play: function () { noise(0.09, 1400, 0.8, 0.7); tone(180, 0.08, 'sine', 0.15); },
     capture: function () { noise(0.08, 2000, 1, 0.6); noise(0.08, 2600, 1, 0.5, 0.08); tone(520, 0.12, 'triangle', 0.12, 0.05, 780); },
@@ -214,7 +222,7 @@
         var s = ctx.createBufferSource(); s.buffer = b; s.connect(master); s.start();
       }, function () {});
     },
-    coin: function () { tone(988, 0.08, 'square', 0.06); tone(1319, 0.22, 'square', 0.06, 0.07); },
+    coin: function () { if (!playSample('coin')) { tone(988, 0.08, 'square', 0.06); tone(1319, 0.22, 'square', 0.06, 0.07); } },
     // gifts
     whoosh: function () { sweep(0.6, 400, 2400, 0.5); },
     gift: function (id) {

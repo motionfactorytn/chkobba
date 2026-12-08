@@ -83,7 +83,7 @@
           function show(n) {
             var note = sh.querySelector('#dailyNote'); if (!note) return;
             note.innerHTML = n > 0 ? '<b class="big-reward">+' + n + ' ' + COIN + '</b>' : t('dailyDone');
-            if (n > 0) Sfx.coin();
+            if (n > 0) Sfx.reward();
           }
           if (cloud) {
             // the server picks the amount and makes sure it's only once a day per account
@@ -136,7 +136,7 @@
           var m = MISSIONS.filter(function (x) { return x.id === b.dataset.claim; })[0];
           if (!m || ms.claimed[m.id] || (ms.prog[m.id] || 0) < m.goal) return;
           ms.claimed[m.id] = 1; saveJSON('chkobba.missions', ms);
-          Wallet.add(m.reward, 'mission:' + m.id); Sfx.coin();
+          Wallet.add(m.reward, 'mission:' + m.id); Sfx.reward();
           var r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, ['🪙', '✨'], 8, 60);
           Missions.refresh(); render(sh);
         };
@@ -238,12 +238,28 @@
   }
   function setCloud(c) { cloud = c; }
   function tableById(id) { return TABLES.filter(function (x) { return x.id === id; })[0] || TABLES[0]; }
+  // In an online room everyone plays on the host's table with the host's card back (roomSkin);
+  // it is only shown, never saved, and is cleared when the player leaves the room.
+  var roomSkin = null;
   function applyTable() {
     var g = $('game'); if (!g) return;
-    var cur = tableById(shop.table);
+    var tid = roomSkin ? roomSkin.table : shop.table, bid = roomSkin ? roomSkin.back : shop.back;
+    var cur = tableById(tid);
     TABLES.forEach(function (x) { g.classList.remove('table-' + x.id); });
     g.style.background = 'url(' + cur.img + ') center / cover no-repeat, #0f5a33';
-    if (window.Cards && Cards.setBack) Cards.setBack(shop.back);
+    if (window.Cards && Cards.setBack) Cards.setBack(bid);
+  }
+  function mySkin() { return { table: shop.table, back: shop.back }; }
+  function setRoomSkin(s) {
+    var next = null;
+    if (s && typeof s === 'object') {
+      var okT = TABLES.some(function (x) { return x.id === s.table; });
+      var okB = BACKS.some(function (x) { return x.id === s.back; });
+      next = { table: okT ? s.table : 'green', back: okB ? s.back : 'classic' };
+    }
+    if (JSON.stringify(next) === JSON.stringify(roomSkin)) return;
+    roomSkin = next;
+    applyTable();
   }
   // only the chosen table is preloaded; shop previews load on demand
 
@@ -314,8 +330,8 @@
     shopView.querySelectorAll('.sp-card').forEach(function (c) {
       c.onclick = function (e) {
         var use = e.target.closest('[data-use]');
-        Sfx.unlock(); Sfx.click();
-        if (use) { findItem(use.dataset.use).use(); saveShop(); renderShop(); App.toast(t('equipped')); return; }
+        Sfx.unlock();
+        if (use) { Sfx.equip(); findItem(use.dataset.use).use(); saveShop(); renderShop(); App.toast(t('equipped')); return; }
         openShopItem(c.dataset.key);
       };
     });
@@ -347,7 +363,7 @@
         play();
         var rp = sh.querySelector('#spReplay'); if (rp) rp.onclick = function () { Sfx.unlock(); play(); };
         var u = sh.querySelector('#spUse');
-        if (u) u.onclick = function () { Sfx.click(); it.use(); saveShop(); Modal.close(); renderShop(); App.toast(t('equipped')); };
+        if (u) u.onclick = function () { Sfx.equip(); it.use(); saveShop(); Modal.close(); renderShop(); App.toast(t('equipped')); };
         var b = sh.querySelector('#spBuy');
         if (b) b.onclick = function () {
           Sfx.unlock();
@@ -355,7 +371,7 @@
             sh.querySelector('#spErr').innerHTML = t('notEnough') + '<br><small>' + t('earnHint') + '</small>';
             b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return;
           }
-          Sfx.coin();
+          Sfx.bought();
           shop.owned.push(it.key); if (it.selectable) it.use();
           if (cloud) {
             // the server checks the price and the balance; its answer becomes the truth
@@ -399,7 +415,7 @@
     v.querySelector('#spClose').innerHTML = '<svg viewBox="0 0 64 64" fill="currentColor"><path d="M8 10l22-5v56L8 56z"/><path d="M34 8h10a4 4 0 014 4v10h-5v-9h-9zM34 51h9v-9h5v10a4 4 0 01-4 4H34z"/><path d="M40 29h14v-7l10 10-10 10v-7H40z"/></svg>';
     v.querySelector('#spClose').onclick = function () { Sfx.click(); closeShop(); };
     v.querySelectorAll('.sp-tab').forEach(function (b) {
-      b.onclick = function () { Sfx.click(); shopTab = b.dataset.tab; renderShop(); v.querySelector('.sp-body').scrollTop = 0; };
+      b.onclick = function () { Sfx.swap(); shopTab = b.dataset.tab; renderShop(); v.querySelector('.sp-body').scrollTop = 0; };
     });
     renderShop();
   }
@@ -753,7 +769,7 @@
 
   window.Social = {
     Wallet: Wallet, GIFTS: GIFTS, Jukebox: Jukebox, COIN: COIN,
-    openShop: openShop, applyTable: applyTable,
+    openShop: openShop, applyTable: applyTable, mySkin: mySkin, setRoomSkin: setRoomSkin,
     ANIM: ANIM, animById: animById, spriteStyle: spriteStyle, ownsEmote: ownsEmote,
     openEmoteShop: function () { openShop('emote'); }, closeShop: closeShop,
     Stats: Stats, Daily: Daily, Missions: Missions, openDaily: openDaily, openMissions: openMissions,
