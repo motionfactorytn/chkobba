@@ -349,7 +349,7 @@
     });
     var g = makeGhost(cap.card, from);
     Sfx.play();
-    await flyGhost(g, from, to, 380);
+    await flyGhost(g, from, to, src ? 380 : 460); // the opponent's card travels further: a bit slower so it can be followed
     if (cap.chkobba) {
       // the moment the card touches the table: the word, the sound and the crack all hit together
       chkobbaImpact();
@@ -484,11 +484,14 @@
     var rebuild = !prev || prev.n !== v.n || prev.mySeat !== v.mySeat || prev.round > v.round;
     if (newRound && window.Modal && Modal.isResult()) Modal.close();
     if (newRound) clearStuck();
-    if (newRound && v.round === 1) { matchChk = 0; TableFx.reset(); } // a new match starts on a fresh table
+    if (newRound && v.round === 1) { matchChk = 0; TableFx.reset(); if (prev) Music.nextSong(); } // a new match: fresh table, new song
     var cap = v.events.filter(function (e) { return e.type === 'capture'; })[0];
     var drop = v.events.filter(function (e) { return e.type === 'drop'; })[0];
     var pen = v.events.filter(function (e) { return e.type === 'penalty'; })[0];
     var override = {};
+    // make sure the played card's picture is ready before it flies (otherwise the flight is invisible on slow networks)
+    var played = cap || drop || pen;
+    if (played && played.seat !== v.mySeat && window.Cards && Cards.ready) await Cards.ready(played.card, 700);
     if (prev && !rebuild && cap) override = await capturePrelude(cap);
     else if (prev && !rebuild && pen) override = await penaltyPrelude(pen);
     var before = rebuild ? new Map() : snapshot();
@@ -705,7 +708,7 @@
       grid.innerHTML = Social.ANIM.filter(function (a) { return !!a.sound === voice; }).map(function (a) {
         var own = Social.ownsEmote(a.id);
         return '<button type="button" data-e="a:' + a.id + '"' + (own ? '' : ' data-locked="1"') + '>' +
-          '<img alt="" src="assets/emotes/' + a.id + '-thumb.png">' + (own ? '' : '<span class="lock">🔒</span>') + '</button>';
+          '<img alt="" src="' + Social.emoteThumb(a) + '">' + (own ? '' : '<span class="lock">🔒</span>') + '</button>';
       }).join('') + '<button type="button" class="to-shop" data-shop="1">+</button>';
     } else {
       grid.className = 'emote-grid';
@@ -760,7 +763,7 @@
     b.style.left = x + 'px'; b.style.top = y + 'px';
     b.style.setProperty('--s', size + 'px');
     $('fx').appendChild(b);
-    if (a && a.sound) Sfx.playUrl('assets/emotes/' + a.id + '.mp3'); else if (!local) Sfx.pop(); // local = the mistake laugh, which has its own sound
+    if (a && a.sound) Sfx.playUrl(Social.emoteSound(a)); else if (!local) Sfx.pop(); // local = the mistake laugh, which has its own sound
     setTimeout(function () { b.classList.add('out'); }, life);
     setTimeout(function () { b.remove(); }, life + 400);
   }
@@ -870,15 +873,16 @@
       $('board').querySelectorAll('.seat').forEach(function (e) { e.remove(); });
       $('tableCards').innerHTML = ''; $('myHand').innerHTML = ''; $('hint').textContent = '';
       if (opts.views !== false) s.on('view', push);
+      Music.match(true); // match music: a random song instead of the menu loop
       s.on('emoji', showEmoji);
       s.on('gift', showGift);
       // decode emote sounds ahead so they start with the animation
-      Social.ANIM.forEach(function (a) { if (a.sound) Sfx.preloadUrl('assets/emotes/' + a.id + '.mp3'); });
+      Social.ANIM.forEach(function (a) { if (a.sound) Sfx.preloadUrl(Social.emoteSound(a)); });
       s.on('music', onMusic);
       s.on('toast', function (k, vars) { if (window.App) App.toast(t(k, vars)); });
     },
     push: push,
-    detach: function () { session = null; cur = null; queue = []; deadline = 0; $('fx').innerHTML = ''; Social.Jukebox.stop(); matchChk = 0; Social.setRoomSkin(null); TableFx.reset(); },
+    detach: function () { session = null; cur = null; queue = []; deadline = 0; $('fx').innerHTML = ''; Music.match(false); Social.Jukebox.stop(); matchChk = 0; Social.setRoomSkin(null); TableFx.reset(); },
     relabel: function () { if (cur) { renderState(cur); } }
   };
   window.GameUI = GameUI;

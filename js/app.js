@@ -174,6 +174,29 @@
     if (Modal.isOpen() && modalState.profile) openProfile();
   }
 
+  /* ---------- messages from the dashboard ---------- */
+  // Shown once each, only on the menu (never in the middle of a match). A first-time player only sees the last week's.
+  var NOTICE_KEY = 'chkobba.notices.seen', noticeBusy = false;
+  function checkNotices() {
+    if (noticeBusy || !window.Cloud || !Cloud.notices) return;
+    if (!$('menu').classList.contains('active') || Modal.isOpen()) return;
+    noticeBusy = true;
+    Cloud.notices().then(function (rows) {
+      var seen = parseInt(localStorage.getItem(NOTICE_KEY) || '0', 10) || 0;
+      var weekAgo = Date.now() - 7 * 86400000;
+      var fresh = rows.filter(function (n) { return n.id > seen && (seen || new Date(n.created_at).getTime() > weekAgo); }).slice(0, 3);
+      if (!fresh.length || !$('menu').classList.contains('active') || Modal.isOpen()) return;
+      var top = Math.max.apply(null, rows.map(function (n) { return n.id; }));
+      try { localStorage.setItem(NOTICE_KEY, String(top)); } catch (e) { /* ignore */ } // shown = seen
+      Sfx.reward();
+      Modal.open('<div class="notice-head"><span class="nh-bell">🔔</span><h2>' + t('noticesTitle') + '</h2></div>' +
+        fresh.map(function (n) {
+          return '<div class="notice"><b>' + esc(n.title) + '</b>' + (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '</div>';
+        }).join('') +
+        '<div class="sheet-actions"><button class="btn green" data-close>' + t('noticeOk') + '</button></div>', { cls: 'notices' });
+    }).catch(function () { /* no messages table yet */ }).then(function () { noticeBusy = false; });
+  }
+
   function openProfile() {
     var st = Social.Stats.get();
     var nm = S.name || playerName();
@@ -516,6 +539,14 @@
       if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(function () { toast(t('loginFailed')); }); };
     }
     refreshAccount(); // fills the profile tab (picture or silhouette) even without an account system
+    if (window.Cloud && Cloud.enabled) {
+      // shop items / prices from the dashboard
+      Cloud.catalog().then(Social.addCatalog).catch(function () { /* keep the built-in shop */ });
+      // dashboard messages: on start, after signing in, and every 2 minutes
+      setTimeout(checkNotices, 2500);
+      setInterval(checkNotices, 120000);
+      Cloud.onChange(function () { setTimeout(checkNotices, 1500); });
+    }
     selectMode('bot');
 
     function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }
@@ -564,6 +595,6 @@
     if (m) openFriend(m[1].toUpperCase());
   }
 
-  window.App = { toast: toast, show: show, openSettings: function () { openSettings(); } };
+  window.App = { toast: toast, show: show, openSettings: function () { openSettings(); }, checkNotices: checkNotices };
   document.addEventListener('DOMContentLoaded', boot);
 })();

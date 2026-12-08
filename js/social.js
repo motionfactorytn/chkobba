@@ -213,11 +213,56 @@
     { id: 'g611', price: 30, frames: 22, dur: 2.38, loops: 1, sound: true, name: 'GE611' }
   ];
   function animById(id) { return ANIM.filter(function (a) { return a.id === id; })[0]; }
+  // Built-in emotes are sprite strips; emotes added from the dashboard are animated GIF/WebP images (a.url).
   function spriteStyle(a, loops) {
+    if (a.url) return 'background-image:url(' + a.url + ');background-size:contain;background-position:center;background-repeat:no-repeat;animation:none';
     return 'background-image:url(assets/emotes/' + a.id + '.png);animation:emoteSprite ' + a.dur + 's steps(' + a.frames + ', jump-none) ' + (loops || 'infinite');
   }
-  setTimeout(function () { ANIM.forEach(function (a) { var im = new Image(); im.src = 'assets/emotes/' + a.id + '.png'; }); }, 2500);
-  function backImg(id, chk) { return 'assets/cards/back' + (id === 'classic' ? '' : '-' + id) + (chk ? '-chkobba' : '') + '.png'; }
+  function emoteThumb(a) { return a.url || 'assets/emotes/' + a.id + '-thumb.png'; }
+  function emoteSound(a) { return a.snd || 'assets/emotes/' + a.id + '.mp3'; }
+  function emoteName(a) { return a.label ? (a.label[I18n.lang] || a.label.ar) : a.name; }
+  setTimeout(function () { ANIM.forEach(function (a) { if (!a.url) { var im = new Image(); im.src = 'assets/emotes/' + a.id + '.png'; } }); }, 2500);
+  var CUSTOM_BACKS = {}; // card backs added from the dashboard: id -> { img, img2 }
+  function backImg(id, chk) {
+    var c = CUSTOM_BACKS[id]; if (c) return chk ? c.img2 : c.img;
+    return 'assets/cards/back' + (id === 'classic' ? '' : '-' + id) + (chk ? '-chkobba' : '') + '.png';
+  }
+
+  /* ---------- catalogue from the server (dashboard) ---------- */
+  // Only files from the game's own Supabase storage bucket are accepted; inside Discord they go through the proxy.
+  function shopUrl(u) {
+    if (typeof u !== 'string' || !/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/chkobba-shop\/[^"'<>\s()\\]+$/.test(u)) return '';
+    var cfg = window.CHKOBBA_CONFIG || {};
+    return window.IN_DISCORD && cfg.supabaseUrl ? u.replace(/^https:\/\/[a-z0-9-]+\.supabase\.co/, cfg.supabaseUrl) : u;
+  }
+  function addCatalog(rows) {
+    (rows || []).forEach(function (r) {
+      if (!r || typeof r.id !== 'string') return;
+      var price = r.price | 0;
+      if (!r.custom) { // built-in item: just take the server price (the dashboard can change it)
+        var bid = r.id.replace(/^[be]-/, '');
+        var list = r.kind === 'table' ? TABLES : r.kind === 'back' ? BACKS : r.kind === 'emote' ? ANIM : [];
+        list.forEach(function (x) { if (x.id === (r.kind === 'table' ? r.id : bid)) x.price = price; });
+        return;
+      }
+      var img = shopUrl(r.img); if (!img) return;
+      var nm = { ar: String(r.name_ar || '').slice(0, 40), en: String(r.name_en || r.name_ar || '').slice(0, 40) };
+      var hidden = r.active === false;
+      if (r.kind === 'table' && /^c[a-z0-9]{5}$/.test(r.id)) {
+        if (!TABLES.some(function (x) { return x.id === r.id; })) TABLES.push({ id: r.id, price: price, img: img, name: nm, group: 'design', custom: true, hidden: hidden });
+      } else if (r.kind === 'back' && /^b-c[a-z0-9]{5}$/.test(r.id)) {
+        var id = r.id.slice(2);
+        CUSTOM_BACKS[id] = { img: img, img2: shopUrl(r.img2) || img };
+        if (window.Cards) { Cards.customBacks = Cards.customBacks || {}; Cards.customBacks[id] = CUSTOM_BACKS[id]; }
+        if (!BACKS.some(function (x) { return x.id === id; })) BACKS.push({ id: id, price: price, name: nm, custom: true, hidden: hidden });
+      } else if (r.kind === 'emote' && /^e-c[a-z0-9]{5}$/.test(r.id)) {
+        var eid = r.id.slice(2), snd = shopUrl(r.sound);
+        if (!animById(eid)) ANIM.push({ id: eid, price: price, frames: 1, dur: 3, loops: 1, url: img, snd: snd, sound: !!snd, name: nm.ar, label: nm, custom: true, hidden: hidden });
+      }
+    });
+    applyTable();
+    if (shopView) renderShop();
+  }
 
   var SHOP_KEY = 'chkobba.shop', shop = { owned: ['green', 'b-classic'], table: 'green', back: 'classic' };
   try { var rs = JSON.parse(localStorage.getItem(SHOP_KEY) || 'null'); if (rs && Array.isArray(rs.owned)) shop = rs; } catch (e) { /* ignore */ }
@@ -279,7 +324,7 @@
   // Items of one category, with everything the card and the preview need.
   function shopItems(kind) {
     if (kind === 'table' || kind === 'club') {
-      return TABLES.filter(function (x) { return (x.group === 'club') === (kind === 'club'); }).map(function (x) {
+      return TABLES.filter(function (x) { return (x.group === 'club') === (kind === 'club') && (!x.hidden || shop.owned.indexOf(x.id) >= 0); }).map(function (x) {
         return { kind: 'table', key: x.id, price: x.price, name: tableName(x), selectable: true, on: shop.table === x.id,
           preview: function (big) {
             // small cards show the table alone; the big preview adds a little hand at the bottom
@@ -290,15 +335,15 @@
       });
     }
     if (kind === 'emote') {
-      return ANIM.map(function (x) {
-        return { kind: kind, key: 'e-' + x.id, price: x.price, name: x.name, sound: !!x.sound, anim: x,
+      return ANIM.filter(function (x) { return !x.hidden || shop.owned.indexOf('e-' + x.id) >= 0; }).map(function (x) {
+        return { kind: kind, key: 'e-' + x.id, price: x.price, name: emoteName(x), sound: !!x.sound, anim: x,
           preview: function (big) {
             return '<div class="sp-art emote"><span class="emote-sprite" style="' + spriteStyle(x, big ? 1 : null) + (big ? ' forwards' : '') + '"></span></div>';
           },
           use: function () {} };
       });
     }
-    return BACKS.map(function (x) {
+    return BACKS.filter(function (x) { return !x.hidden || shop.owned.indexOf('b-' + x.id) >= 0; }).map(function (x) {
       return { kind: 'back', key: 'b-' + x.id, price: x.price, name: x.name ? (x.name[I18n.lang] || x.name.ar) : t('back_' + x.id), selectable: true, on: shop.back === x.id,
         preview: function (big) {
           return '<div class="sp-art backs">' + cardFan(big ? [backImg(x.id), backImg(x.id), backImg(x.id, true)] : [backImg(x.id), backImg(x.id)]) + '</div>';
@@ -363,7 +408,7 @@
         function play() {
           if (it.kind !== 'emote') return;
           var stage = sh.querySelector('.sp-stage'); stage.innerHTML = it.preview(true);
-          if (it.sound) Sfx.playUrl('assets/emotes/' + it.anim.id + '.mp3');
+          if (it.sound) Sfx.playUrl(emoteSound(it.anim));
         }
         play();
         var rp = sh.querySelector('#spReplay'); if (rp) rp.onclick = function () { Sfx.unlock(); play(); };
@@ -844,7 +889,7 @@
   window.Social = {
     Wallet: Wallet, GIFTS: GIFTS, Jukebox: Jukebox, COIN: COIN,
     openShop: openShop, applyTable: applyTable, mySkin: mySkin, setRoomSkin: setRoomSkin,
-    ANIM: ANIM, animById: animById, spriteStyle: spriteStyle, ownsEmote: ownsEmote,
+    ANIM: ANIM, animById: animById, spriteStyle: spriteStyle, emoteThumb: emoteThumb, emoteSound: emoteSound, addCatalog: addCatalog, ownsEmote: ownsEmote,
     openEmoteShop: function () { openShop('emote'); }, closeShop: closeShop,
     Stats: Stats, Daily: Daily, Missions: Missions, openDaily: openDaily, openMissions: openMissions,
     openGiftPicker: openGiftPicker, openMusicSheet: openMusicSheet, fly: fly,

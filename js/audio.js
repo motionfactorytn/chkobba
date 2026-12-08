@@ -100,7 +100,7 @@
     [4, -1, 4, 5, 6, -1, 5, 4, 3, -1, 4, 3, 2, -1, -1, -1, 2, -1, 3, 2, 1, -1, 2, 1, 0, -1, 1, -1, 0, -1, -1, -1]
   ];
   var STEP = 60 / 100 / 2; // eighth notes at 100 bpm
-  var mus = { want: false, quiet: false, running: false, timer: 0, step: 0, next: 0 };
+  var mus = { want: false, quiet: false, match: false, running: false, timer: 0, step: 0, next: 0 };
 
   function pluck(freq, t) {
     var c = ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
@@ -144,13 +144,45 @@
     while (mus.next < ctx.currentTime + 0.25) { scheduleStep(mus.step++, mus.next); mus.next += STEP; }
   }
 
+  /* ---------- match music: during a match one of the songs plays instead of the menu loop ---------- */
+  var SONGS = ['assets/music/song1.mp3', 'assets/music/song2.mp3', 'assets/music/song3.mp3', 'assets/music/song4.mp3'];
+  var song = { el: null, last: -1, on: false };
+  function songEl() {
+    if (!song.el) {
+      song.el = new Audio(); song.el.preload = 'none';
+      song.el.addEventListener('ended', function () { pickSong(); playSong(); }); // song over: another one
+    }
+    return song.el;
+  }
+  function pickSong() {
+    var i; do { i = Math.floor(Math.random() * SONGS.length); } while (SONGS.length > 1 && i === song.last);
+    song.last = i; songEl().src = SONGS[i];
+  }
+  function playSong() {
+    var el = songEl();
+    el.volume = Math.max(0, Math.min(1, musicVol * 0.85));
+    var p = el.play(); if (p && p.catch) p.catch(function () { /* blocked until the next tap: retried by sync() */ });
+  }
+
   var Music = {
     want: function (v) { mus.want = !!v; Music.sync(); },
     // quiet = a player-chosen song is playing instead
     quiet: function (v) { mus.quiet = !!v; Music.sync(); },
+    // a match starts / ends: a new random song each match, back to the menu loop afterwards
+    match: function (v) {
+      v = !!v;
+      if (v && !mus.match) pickSong();
+      mus.match = v;
+      if (!v && song.el) { song.el.pause(); }
+      Music.sync();
+    },
+    nextSong: function () { if (mus.match) { pickSong(); Music.sync(); } },
     sync: function () {
+      var songOn = mus.match && mus.want && !mus.quiet && enabled;
+      if (song.el) { if (songOn) { if (song.el.paused) playSong(); } else if (!song.el.paused) song.el.pause(); }
+      else if (songOn) playSong();
       if (!ctx) return;
-      var on = mus.want && !mus.quiet && enabled;
+      var on = mus.want && !mus.quiet && enabled && !mus.match;
       if (on && !mus.running) {
         mus.running = true; mus.step = 0; mus.next = ctx.currentTime + 0.1;
         musicBus.gain.cancelScheduledValues(ctx.currentTime);
@@ -168,6 +200,7 @@
     setVolume: function (v) {
       musicVol = Math.max(0, Math.min(1, v));
       if (ctx && mus.running) { musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.05); }
+      if (song.el) song.el.volume = Math.max(0, Math.min(1, musicVol * 0.85));
     },
     getVolume: function () { return musicVol; }
   };

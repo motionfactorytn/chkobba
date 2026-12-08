@@ -141,7 +141,9 @@
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
         auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'chkobba.auth' }
       });
-      sb.auth.onAuthStateChange(function (_ev, session) { onSession(session); });
+      // never call Supabase directly inside this callback: supabase-js can lock up (the call waits for the auth lock
+      // the callback is holding). Running it on the next tick avoids that.
+      sb.auth.onAuthStateChange(function (_ev, session) { setTimeout(function () { onSession(session); }, 0); });
       sb.auth.getSession().then(function (r) {
         var s = r.data && r.data.session;
         onSession(s);
@@ -163,6 +165,17 @@
     earn: function (reason) { return rpc('chk_earn', { p_reason: reason }); },
     match: function (won, chk) { return rpc('chk_match', { p_won: !!won, p_chk: chk || 0 }).then(apply); },
     discordSignIn: function () { return discordLogin(false, true); },
+    // Shop catalogue from the server: prices of every item + the items added from the dashboard (works signed out too).
+    catalog: function () {
+      if (!sb) return Promise.resolve([]);
+      return sb.from('chkobba_items').select('*').then(function (r) { if (r.error) throw r.error; return r.data || []; });
+    },
+    // Messages from the dashboard: the ones for everybody + (signed in) the ones for this player, newest first.
+    notices: function () {
+      if (!sb) return Promise.resolve([]);
+      return sb.from('chkobba_notices').select('id,created_at,title,body').order('id', { ascending: false }).limit(10)
+        .then(function (r) { if (r.error) throw r.error; return r.data || []; });
+    },
     debugLog: function () { return dlog.slice(); },
     top: function () { return rpc('chk_top').then(function (rows) { (rows || []).forEach(function (r) { r.avatar = img(r.avatar); }); return rows; }); }
   };

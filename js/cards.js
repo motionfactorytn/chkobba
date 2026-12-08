@@ -125,19 +125,38 @@
     backChkobba: 'assets/cards/back-chkobba.png', // collected pile once a team has made a chkobba
     backSvg: backSvg,
     // Card-back skins from the shop: each has a normal back and a chkobba-pile version.
+    customBacks: {}, // card backs added from the dashboard: id -> { img, img2 } (filled by Social)
     setBack: function (skin) {
+      var c = Cards.customBacks[skin];
       var base = skin && skin !== 'classic' ? 'assets/cards/back-' + skin : 'assets/cards/back';
-      Cards.back = base + '.png';
-      Cards.backChkobba = base + '-chkobba.png';
+      Cards.back = c ? c.img : base + '.png';
+      Cards.backChkobba = c ? c.img2 : base + '-chkobba.png';
       [Cards.back, Cards.backChkobba].forEach(function (u) { var img = new Image(); img.src = u; });
     },
+    // Load and decode every card face once, and keep the images alive so the browser keeps them ready:
+    // an opponent's card that is played before its picture arrived used to fly invisible and just "appear" on the table.
     preload: function () {
-      [Cards.back, Cards.backChkobba].forEach(function (u) { var img = new Image(); img.src = u; });
-      Cards.SUITS.forEach(function (s) {
-        for (var r = 1; r <= 10; r++) { var img = new Image(); img.src = Cards.url(s + r); }
-      });
+      [Cards.back, Cards.backChkobba].forEach(function (u) { keep(u); });
+      Cards.SUITS.forEach(function (s) { for (var r = 1; r <= 10; r++) keep(Cards.url(s + r)); });
+    },
+    // Promise that resolves when this card's picture can be drawn (at most `max` ms, so the game never stalls).
+    ready: function (id, max) {
+      var u = id ? Cards.url(id) : Cards.back, im = keep(u);
+      if (im.complete && im.naturalWidth) return Promise.resolve();
+      if (im.complete) { delete kept[u]; im = keep(u); } // the first try failed (network): load it again
+      var done = im.decode ? im.decode().catch(function () {}) : new Promise(function (res) { im.onload = im.onerror = res; });
+      return Promise.race([done, new Promise(function (res) { setTimeout(res, max || 700); })]);
     }
   };
+
+  var kept = {};
+  function keep(u) {
+    if (kept[u]) return kept[u];
+    var im = new Image(); im.decoding = 'async'; im.src = u;
+    if (im.decode) im.decode().catch(function () { /* retried by the next ready() */ });
+    kept[u] = im;
+    return im;
+  }
 
   window.Cards = Cards;
 })();
