@@ -8,10 +8,11 @@
   <!-- fonts are bundled with the game (Discord blocks Google Fonts inside Activities) -->
   <link rel="preload" href="assets/fonts/lalezar-arabic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fonts.css?v=16">
-  <link rel="stylesheet" href="css/style.css?v=16">
-  <link rel="stylesheet" href="css/menu.css?v=16">
-  <link rel="stylesheet" href="css/table.css?v=16">
+  <link rel="stylesheet" href="css/fonts.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/menu.css?v=18">
+  <link rel="stylesheet" href="css/table.css?v=18">
+  <link rel="stylesheet" href="css/m50.css?v=18">
 </head>
 <body>
 <div id="app">
@@ -69,6 +70,7 @@
         <span class="mlabel" data-i18n="online"></span><span class="soon-tag" data-i18n="soon"></span>
       </button>
       <button class="mtile" data-mode="friends" type="button"><img src="assets/ui/tile-friends.png" alt=""><span class="mlabel" data-i18n="withFriend"></span></button>
+      <button class="mtile t-m50" data-mode="m50" type="button"><span class="m50-art"><b>−50</b><i></i><i></i><i></i></span><span class="mlabel" data-i18n="m5Name"></span><span class="new-tag">NEW</span></button>
       <button class="mtile t-shop" data-mode="shop" type="button"><img src="assets/ui/tile-shop.png" alt=""><span class="mlabel" data-i18n="shop"></span><span class="crown-badge">👑</span></button>
     </nav>
     <div class="modes-foot">
@@ -148,7 +150,7 @@
   <div class="toast" id="toast"></div>
 </div>
 
-<script src="js/config.js?v=16"></script>
+<script src="js/config.js?v=18"></script>
 <!-- Libraries from public CDNs (normal web / itch.io). Inside Discord these are blocked, and the block below loads them through Discord's proxy. -->
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -156,18 +158,20 @@
   if (window.IN_DISCORD) {
     if (typeof Peer === 'undefined') document.write('<script src="/.proxy/unpkg/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
     if (!window.supabase) document.write('<script src="/.proxy/jsdelivr/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>');
-    document.write('<script src="js/vendor/discord-sdk.js?v=16"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
+    document.write('<script src="js/vendor/discord-sdk.js?v=18"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
   }
 </script>
-<script src="js/i18n.js?v=16"></script>
-<script src="js/cards.js?v=16"></script>
-<script src="js/audio.js?v=16"></script>
-<script src="js/engine.js?v=16"></script>
-<script src="js/social.js?v=16"></script>
-<script src="js/cloud.js?v=16"></script>
-<script src="js/session.js?v=16"></script>
-<script src="js/table-fx.js?v=16"></script>
-<script src="js/game-ui.js?v=16"></script>
-<script src="js/app.js?v=16"></script>
+<script src="js/i18n.js?v=18"></script>
+<script src="js/cards.js?v=18"></script>
+<script src="js/audio.js?v=18"></script>
+<script src="js/engine.js?v=18"></script>
+<script src="js/m50-engine.js?v=18"></script>
+<script src="js/social.js?v=18"></script>
+<script src="js/cloud.js?v=18"></script>
+<script src="js/session.js?v=18"></script>
+<script src="js/table-fx.js?v=18"></script>
+<script src="js/game-ui.js?v=18"></script>
+<script src="js/m50-ui.js?v=18"></script>
+<script src="js/app.js?v=18"></script>
 </body>
 </html>

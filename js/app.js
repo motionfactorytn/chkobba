@@ -283,7 +283,7 @@
   /* ---------- mode select ---------- */
   var chosenMode = 'bot';
   function updateModeDesc() {
-    var d = $('modeDesc'); if (d) d.textContent = t('md_' + chosenMode);
+    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : t('md_' + chosenMode);
     var ok = $('modeOk'); if (ok) ok.disabled = chosenMode === 'online';
   }
   function selectMode(m) {
@@ -295,9 +295,10 @@
     if (chosenMode === 'bot') openSolo();
     else if (chosenMode === 'friends') openFriend();
     else if (chosenMode === 'shop') Social.openShop();
+    else if (chosenMode === 'm50') openM50();
   }
 
-  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); }
+  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); }
   function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
 
   function openRules() {
@@ -310,6 +311,7 @@
 
   function cleanup() {
     GameUI.detach();
+    M50UI.detach();
     if (solo) { solo.destroy(); solo = null; }
     if (room) { room.close(); room = null; }
     if (guest) { guest.close(); guest = null; }
@@ -345,6 +347,87 @@
     GameUI.attach(solo, { canNext: true, onLeave: toMenu });
     show('game');
     solo.start();
+  }
+
+  /* ---------- Chkobba -50 (separate mode) ---------- */
+  var M50_PLAYERS = [{ v: 2, l: '2' }, { v: 4, l: '4' }]; // 2 or 4 players only
+  function openM50() {
+    var n = S.m50n === 4 ? 4 : 2;
+    var html = '<h2>' + t('m5Name') + '</h2><p class="sheet-note">' + t('m5Desc') + '</p>' +
+      '<div class="field"><label>' + t('m5Players') + '</label>' + seg('m50n', M50_PLAYERS, n) + '</div>' +
+      '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
+      '<div class="sheet-actions"><button class="btn green" id="m5Solo">' + t('m5Solo') + '</button><button class="btn" id="m5Friends">' + t('m5Friends') + '</button></div>' +
+      '<p class="sheet-note"><a href="#" id="m5HowTo">' + t('howTo') + '</a></p>';
+    Modal.open(html, {
+      onMount: function (sh) {
+        wireSeg(sh, 'm50n', function (v) { S.m50n = v; save(); });
+        wireSeg(sh, 'level', function (v) { S.level = v; save(); });
+        sh.querySelector('#m5Solo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startM50Solo(); };
+        sh.querySelector('#m5Friends').onclick = function () { Sfx.unlock(); Sfx.click(); openM50Friend(); };
+        sh.querySelector('#m5HowTo').onclick = function (e) {
+          e.preventDefault();
+          Modal.open('<h2>' + t('m5Name') + '</h2><div class="rules">' + t('m5RulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="m5Back">' + t('ok') + '</button></div>', {
+            wide: true, onMount: function (s2) { s2.querySelector('#m5Back').onclick = openM50; }
+          });
+        };
+      }
+    });
+  }
+  function startM50Solo() {
+    cleanup();
+    var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; });
+    var me = window.Cloud && Cloud.user && Cloud.user(), n = S.m50n === 4 ? 4 : 2;
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
+    for (var i = 1; i < n; i++) seats.push({ name: names[i], kind: 'bot' });
+    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.M50 });
+    M50UI.attach(solo, { canNext: true, onLeave: toMenu });
+    show('game');
+    solo.start();
+  }
+  // friends: create a -50 room (others join with the code as usual; the lobby tells them it is a -50 room)
+  function openM50Friend() {
+    var dcode = window.IN_DISCORD ? discordRoomCode() : null;
+    if (dcode) dcode = dcode.slice(0, 4) + 'Z'; // its own room per voice channel, apart from the classic one
+    var html = '<h2>' + t('m5Name') + ' · ' + t('m5Friends') + '</h2>' +
+      '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="m5Name" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      '<button class="btn green wide" id="m5Create">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
+      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="m5Err"></div>';
+    Modal.open(html, {
+      onMount: function (sh) {
+        var nameIn = sh.querySelector('#m5Name');
+        sh.querySelector('#m5Create').onclick = function () {
+          Sfx.unlock();
+          var nm = nameIn.value.trim().slice(0, 16);
+          if (!nm) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+          S.name = nm; save(); refreshMenu();
+          if (dcode) { sh.querySelector('#m5Err').innerHTML = '<div class="spinner"></div>' + t('connecting'); createRoom(dcode, function () { joinRoom(dcode, function (k) { sh.querySelector('#m5Err').textContent = t(k); }); }, 'm50'); }
+          else { Modal.close(); createRoom(null, null, 'm50'); }
+        };
+        if (!S.name) nameIn.focus();
+      }
+    });
+  }
+  function renderM50Lobby(st, c) {
+    if (st.isHost && room) {
+      var members = st.seats.filter(function (s) { return s.kind === 'human'; }).length;
+      var items = M50_PLAYERS.map(function (x) { return { v: x.v, l: x.l, disabled: x.v < members }; });
+      c.innerHTML = '<div class="m5-lobby-tag">' + t('m5Name') + '</div>' +
+        '<div class="field"><label>' + t('m5Players') + '</label>' + seg('m50n', items, st.mode) + '</div>' +
+        '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
+        (room.canStart() ? '<div class="lobby-wait">' + t('m5BotsFill') + '</div>' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
+      wireSeg(c, 'm50n', function (v) { room.setMode(v); });
+      c.querySelector('#btnStartOnline').onclick = function () {
+        Sfx.unlock(); Sfx.click();
+        var game = room.startGame(S.level);
+        if (!game) return;
+        M50UI.attach(game, { canNext: true, onLeave: toMenu });
+        show('game');
+        game.start();
+      };
+    } else {
+      c.innerHTML = '<div class="m5-lobby-tag">' + t('m5Name') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' +
+        t('m5Players') + ': <bdi dir="ltr">' + st.mode + '</bdi></small></div>';
+    }
   }
 
   // Discord Activity: everyone in the same voice channel shares Discord's instance_id → same room code.
@@ -407,14 +490,14 @@
   }
 
   // fixedCode + onTaken: Discord voice-channel room — if someone already hosts it, onTaken() joins instead.
-  function createRoom(fixedCode, onTaken) {
+  function createRoom(fixedCode, onTaken, variant) {
     if (!needPeer()) return;
     cleanup();
-    var r = room = new Session.HostRoom(playerName(), fixedCode);
+    var r = room = new Session.HostRoom(playerName(), fixedCode, variant);
     $('lobbyCode').textContent = '·····';
     function enterLobby() {
       if (Modal.isOpen()) Modal.close();
-      renderLobby({ mode: r.mode, target: r.target, seats: r.seatList(), mySeat: 0, isHost: true });
+      renderLobby({ variant: r.variant, mode: r.mode, target: r.target, seats: r.seatList(), mySeat: 0, isHost: true });
       show('lobby');
     }
     if (!fixedCode) enterLobby();
@@ -437,13 +520,14 @@
       show('lobby');
     });
     g.on('view', function (v) {
+      var m50 = v && v.variant === 'm50';
       if (!attached) {
         attached = true;
         if (Modal.isOpen()) Modal.close();
-        GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu });
-        show('game');
+        if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        else { GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
       }
-      GameUI.push(v);
+      if (m50) M50UI.push(v); else GameUI.push(v);
     });
     g.on('error', function (key) {
       if (guest !== g) return;
@@ -464,15 +548,16 @@
       var letter = s.kind === 'human' ? esc((s.name || '?').charAt(0).toUpperCase()) : s.kind === 'bot' ? '🤖' : '?';
       var sub = s.kind === 'empty' ? t('waiting') : s.kind === 'bot' ? t('bot') : (me ? t('you') : '') + (i === 0 ? (me ? ' · ' : '') + t('host') : '');
       var name = s.kind === 'human' ? esc(s.name) : s.kind === 'bot' ? t('bot') : '—';
-      return '<div class="lobby-seat ' + (st.mode === 4 ? 'team' + (i % 2) : '') + '">' +
+      return '<div class="lobby-seat ' + (st.mode === 4 && st.variant !== 'm50' ? 'team' + (i % 2) : '') + '">' +
         '<span class="avatar' + (s.kind === 'empty' ? ' empty' : '') + '">' + letter + '</span>' +
         '<span class="who"><b>' + name + '</b><small>' + sub + '</small></span></div>';
     });
     // show partners side by side in 2v2: seats 0 & 2 on one row, 1 & 3 on the other
-    var order = st.mode === 4 ? [0, 2, 1, 3] : [0, 1];
+    var order = st.variant === 'm50' ? st.seats.map(function (s, i) { return i; }) : st.mode === 4 ? [0, 2, 1, 3] : [0, 1];
     $('lobbySeats').innerHTML = order.map(function (i) { return seats[i]; }).join('');
 
     var c = $('lobbyControls');
+    if (st.variant === 'm50') { renderM50Lobby(st, c); return; }
     if (st.isHost && room) {
       c.innerHTML =
         '<div class="field"><label>' + t('mode') + '</label>' + seg('mode', MODE_ITEMS(!room.canSet1v1()), st.mode) + '</div>' +

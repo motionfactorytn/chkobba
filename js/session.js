@@ -35,6 +35,7 @@
     this.seats = opts.seats;
     this.localSeat = this.seats.findIndex(function (s) { return s.kind === 'local'; });
     this.online = !!opts.online;
+    this.E = opts.engine || Engine; // rules engine: classic Chkobba by default, M50 for the -50 mode
     this.level = opts.level || 'normal';
     this.timers = [];
     this._newMatch();
@@ -44,7 +45,7 @@
     // keep the view counter growing across matches: screens drop views whose seq is older than the last one,
     // so restarting it at 0 made "play again" look frozen
     var prevSeq = this.st ? this.st.seq : 0;
-    this.st = Engine.createMatch({
+    this.st = this.E.createMatch({
       mode: this.opts.mode, target: this.opts.target,
       players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null, av: s.av || '' }; })
     });
@@ -52,7 +53,7 @@
     this.spent = {}; // seats that sent a gift or a shop emote this match (else: the "poor" title)
   };
 
-  HostGame.prototype.start = function () { Engine.startRound(this.st); this._push(); };
+  HostGame.prototype.start = function () { this.E.startRound(this.st); this._push(); };
 
   HostGame.prototype._clear = function () { this.timers.forEach(clearTimeout); this.timers = []; };
 
@@ -75,11 +76,11 @@
   };
 
   HostGame.prototype._view = function (seat) {
-    var v = Engine.viewFor(this.st, seat);
+    var v = this.E.viewFor(this.st, seat);
     v.timeLeft = this.st.deadline ? Math.max(0, this.st.deadline - Date.now()) : 0;
     // online rooms: everybody sees the host's table and card back
     if (this.online && window.Social && Social.mySkin) v.skin = Social.mySkin();
-    if (this.st.phase === 'matchEnd') v.titles = Engine.matchTitles(this.st, this.spent);
+    if (this.st.phase === 'matchEnd' && this.E.matchTitles) v.titles = this.E.matchTitles(this.st, this.spent);
     return v;
   };
 
@@ -89,6 +90,9 @@
       if (e.type === 'capture') d += 700;
       if (e.type === 'drop') d += 350;
       if (e.type === 'penalty') d += 1700;
+      if (e.type === 'take') d += 900;    // -50 mode
+      if (e.type === 'pair' || e.type === 'stack') d += 700;
+      if (e.type === 'triple') d += 1700;
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
     });
@@ -97,11 +101,11 @@
 
   HostGame.prototype._auto = function (seat) {
     if (this.st.phase !== 'play' || this.st.turn !== seat) return;
-    this.play(seat, Engine.botMove(this.st, seat, this.seats[seat].kind === 'bot' ? this.level : 'normal'));
+    this.play(seat, this.E.botMove(this.st, seat, this.seats[seat].kind === 'bot' ? this.level : 'normal'));
   };
 
   HostGame.prototype.play = function (seat, mv) {
-    if (Engine.applyMove(this.st, seat, mv)) { this._push(); return true; }
+    if (this.E.applyMove(this.st, seat, mv)) { this._push(); return true; }
     return false;
   };
 
@@ -109,7 +113,7 @@
   HostGame.prototype.localPlay = function (mv) { return this.play(this.localSeat, mv); };
 
   HostGame.prototype.next = function () {
-    if (this.st.phase === 'roundEnd') { Engine.startRound(this.st); this._push(); }
+    if (this.st.phase === 'roundEnd') { this.E.startRound(this.st); this._push(); }
     else if (this.st.phase === 'matchEnd') { this._newMatch(); this.start(); }
   };
 
@@ -152,6 +156,7 @@
   // Bots sometimes throw a tomato at whoever swept the table on them.
   HostGame.prototype._botReact = function () {
     var self = this, st = this.st;
+    if (this.E !== Engine) return; // classic mode only
     (st.events || []).forEach(function (e) {
       if (e.type !== 'capture' || !e.chkobba) return;
       self.seats.forEach(function (s, i) {
@@ -195,10 +200,12 @@
   }
 
   // fixedCode: a room code chosen in advance (Discord: one room per voice channel); if it is taken we emit 'taken'.
-  function HostRoom(name, fixedCode) {
+  // variant: 'classic' (Chkobba) or 'm50' (Chkobba -50: mode = number of players 2..4, empty seats = computer)
+  function HostRoom(name, fixedCode, variant) {
     emitter(this);
     var self = this;
     this.name = name;
+    this.variant = variant === 'm50' ? 'm50' : 'classic';
     this.mode = 2; this.target = 11;
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
@@ -225,7 +232,7 @@
   HostRoom.prototype._incoming = function (conn) {
     var self = this;
     conn.on('open', function () {
-      var cap = self.mode === 4 ? 4 : 2;
+      var cap = self.variant === 'm50' ? self.mode : (self.mode === 4 ? 4 : 2);
       if (self.game || self.members.length >= cap) { conn.send({ t: 'full' }); setTimeout(function () { conn.close(); }, 300); return; }
       var m = { id: conn.peer, name: '…', conn: conn, seen: Date.now() };
       self.members.push(m);
@@ -261,7 +268,10 @@
     else this._broadcast();
   };
 
-  HostRoom.prototype._seatOrder = function () { return this.mode === 4 ? [0, 2, 1, 3] : [0, 1]; };
+  HostRoom.prototype._seatOrder = function () {
+    if (this.variant === 'm50') return [0, 1, 2, 3].slice(0, this.mode);
+    return this.mode === 4 ? [0, 2, 1, 3] : [0, 1];
+  };
 
   HostRoom.prototype._seatOf = function (m) {
     if (m.seat !== undefined && this.game) return m.seat;
@@ -269,8 +279,9 @@
   };
 
   HostRoom.prototype.seatList = function () {
-    var n = this.mode === 4 ? 4 : 2, order = this._seatOrder(), seats = [];
-    for (var i = 0; i < n; i++) seats.push({ kind: this.mode === 4 ? 'bot' : 'empty', name: '' });
+    var m50 = this.variant === 'm50';
+    var n = m50 ? this.mode : (this.mode === 4 ? 4 : 2), order = this._seatOrder(), seats = [];
+    for (var i = 0; i < n; i++) seats.push({ kind: m50 || this.mode === 4 ? 'bot' : 'empty', name: '' });
     this.members.forEach(function (m, idx) {
       if (idx < order.length) seats[order[idx]] = { kind: 'human', name: m.name, member: m };
     });
@@ -282,6 +293,7 @@
 
   HostRoom.prototype.setMode = function (mode) {
     if (this.game) return;
+    if (this.variant === 'm50') { if ((mode === 2 || mode === 4) && mode >= this.members.length) { this.mode = mode; this._broadcast(); } return; }
     if (mode === 2 && !this.canSet1v1()) return;
     this.mode = mode; this._broadcast();
   };
@@ -290,10 +302,10 @@
   HostRoom.prototype._broadcast = function () {
     var self = this, seats = this.seatList();
     var pub = seats.map(function (s) { return { kind: s.kind, name: s.name }; });
-    this.emit('lobby', { mode: this.mode, target: this.target, seats: pub, mySeat: 0, isHost: true, code: this.code });
+    this.emit('lobby', { variant: this.variant, mode: this.mode, target: this.target, seats: pub, mySeat: 0, isHost: true, code: this.code });
     seats.forEach(function (s, i) {
       if (s.member && !s.member.local && s.member.conn.open) {
-        s.member.conn.send({ t: 'lobby', mode: self.mode, target: self.target, seats: pub, mySeat: i, code: self.code });
+        s.member.conn.send({ t: 'lobby', variant: self.variant, mode: self.mode, target: self.target, seats: pub, mySeat: i, code: self.code });
       }
     });
   };
@@ -310,7 +322,8 @@
       return { name: t('bot') + ' ' + botN, kind: 'bot' };
     });
     seats.forEach(function (s, i) { if (s.member) s.member.seat = i; });
-    this.game = new HostGame({ mode: this.mode, target: this.target, seats: gseats, online: true, level: level });
+    this.game = new HostGame({ mode: this.mode, target: this.target, seats: gseats, online: true, level: level,
+      engine: this.variant === 'm50' ? window.M50 : undefined });
     return this.game;
   };
 

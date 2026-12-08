@@ -1,0 +1,110 @@
+/* ============ Chkobba -50 ============
+   The mode draws on the classic table (#game) with the class "mode-m50". Everything here is scoped to it,
+   so the classic game looks exactly as before. */
+
+/* classic pieces that -50 does not use */
+#game.mode-m50 .scoreboard, #game.mode-m50 #btnMusic, #game.mode-m50 .play-btn, #game.mode-m50 .jukebox { display: none !important; }
+
+/* top bar: round, first player, everyone's total */
+#game.mode-m50 .m5-sb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; min-width: 0; }
+.m5-sbr { display: flex; flex-direction: column; line-height: 1.1; padding: 3px 12px; border-radius: 14px; background: rgba(0, 0, 0, .35); color: #fff; }
+.m5-sbr b { font-family: var(--font-display); font-weight: 400; font-size: 18px; }
+.m5-sbr small { font-size: 11px; opacity: .85; }
+.m5-sc { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: rgba(0, 0, 0, .35); color: #fff; font-size: 12px; transition: box-shadow .2s; }
+.m5-sc i { font-style: normal; opacity: .85; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m5-sc b { font-family: var(--font-display); font-weight: 400; font-size: 19px; }
+.m5-sc.me { background: rgba(255, 210, 87, .35); }
+.m5-sc.turn { box-shadow: 0 0 0 2px #b9ff8a, 0 0 12px rgba(185, 255, 138, .7); }
+#game.mode-m50 .m5-rules { font-weight: 900; font-size: 20px; color: #fff; }
+
+/* avatars: account photo when there is one; ▶ marks the round's first player */
+#game.mode-m50 .avatar { overflow: hidden; }
+.m5-photo { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+#game.mode-m50 .seat.starter .pname::before { content: '▶ '; color: #ffd257; }
+
+/* the table: one stack, cards on top of each other */
+#game.mode-m50 .table-cards { display: flex; justify-content: center; align-items: center; }
+.m5-stack { position: relative; width: var(--cw); height: var(--ch); border-radius: 10px; transition: box-shadow .2s; }
+.m5-stack .card, .m5-won .card { position: absolute; inset: 0; width: 100%; height: 100%; transform: translate(var(--dx, 0), var(--dy, 0)); }
+.m5-stack .card > img { filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .35)); }
+.m5-cnt {
+  position: absolute; z-index: 9; left: 50%; bottom: -12px; transform: translateX(-50%); white-space: nowrap;
+  padding: 1px 9px; border-radius: 99px; background: rgba(0, 0, 0, .6); color: #fff; font-weight: 900; font-size: 12px; direction: ltr;
+}
+.m5-stack.target, .m5-won.target { cursor: pointer; border-radius: 10px; box-shadow: 0 0 0 3px #b9ff8a, 0 0 22px 6px rgba(185, 255, 138, .75); animation: m5Pulse 1s ease-in-out infinite; }
+@keyframes m5Pulse { 50% { transform: translateY(-5px); } }
+
+/* every player's won cards: a face-up stack next to them; the top run (can be taken) glows */
+.m5-won { position: absolute; z-index: 3; width: calc(var(--cw) * .78); height: calc(var(--ch) * .78); }
+.m5-won .card.run > img { filter: drop-shadow(0 0 0 #ffd257) drop-shadow(0 0 7px rgba(255, 210, 87, .9)); }
+.m5-won .card > img { border-radius: 6px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .35)); }
+.m5-won.at-top { top: 6%; left: calc(50% - var(--av) * 1.3 - var(--cw) * 1.1); }
+.m5-won.at-left { left: calc(12px + var(--av) + 22px); top: calc(44% - var(--ch) * .39); }
+.m5-won.at-right { right: calc(12px + var(--av) + 22px); top: calc(44% - var(--ch) * .39); }
+.m5-won.at-bottom { right: calc(3% + var(--av) * .7 + 26px); bottom: 12%; }
+.m5-ph {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 6px; text-align: center; border-radius: 8px;
+  border: 2px dashed rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .15); color: rgba(255, 255, 255, .7); font-size: 11px; font-weight: 900; line-height: 1.3;
+}
+@media (orientation: portrait) {
+  .m5-won.at-bottom { bottom: calc(var(--ch) * 1.05 + 34px); }
+  .m5-won.at-left, .m5-won.at-right { top: calc(21% + var(--av) * .2); }
+}
+
+/* special actions above my hand */
+#game.mode-m50 .m5-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 6px; }
+.m5-act { animation: m5Pop .35s cubic-bezier(.2, 1.6, .4, 1); }
+.m5-act.pair { background: linear-gradient(180deg, #8fd3ff, #2a8ad8); color: #fff; }
+.m5-act.triple { background: linear-gradient(180deg, #ffe48a, #f2a92a); color: #3a2400; box-shadow: 0 0 16px rgba(255, 210, 87, .8); }
+@keyframes m5Pop { from { transform: scale(.5); opacity: 0; } }
+
+/* +points */
+.m5-float {
+  position: fixed; z-index: 45; transform: translate(-50%, -50%); pointer-events: none; direction: ltr;
+  font-family: var(--font-display); font-size: 34px; color: #ffe27a; text-shadow: 0 3px 0 #7a4b00, 0 0 12px rgba(255, 200, 60, .8);
+  animation: m5Float 1.4s ease-out forwards;
+}
+@keyframes m5Float { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.5); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -160%); } }
+
+/* special ability picker */
+.m5-picks { display: flex; flex-direction: column; gap: 8px; }
+.m5-pick { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .15); color: #fff; text-align: start; }
+.m5-pick:hover { background: rgba(255, 255, 255, .2); }
+.m5-pick > span:last-child { display: flex; flex-direction: column; }
+.m5-pick small { opacity: .8; }
+.m5-av { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #6fd0ff, #1c7fd0); color: #fff; font-weight: 900; }
+
+/* results */
+.m5-res { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 14px; }
+.m5-res th, .m5-res td { padding: 7px 6px; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.m5-res th { font-size: 12px; opacity: .8; }
+.m5-res tr.me td { background: rgba(255, 210, 87, .15); }
+.m5-res td:first-child { text-align: start; }
+.m5-res small { opacity: .75; font-size: 11px; }
+.m5-res .pen { color: #8dffb0; font-weight: 900; }
+.m5-start { color: #ffd257; }
+.m5-final { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.m5-frow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .1); }
+.m5-frow.win { background: linear-gradient(135deg, rgba(255, 214, 90, .45), rgba(255, 140, 40, .25)); box-shadow: inset 0 0 0 2px #ffd257; }
+.m5-frow.me b { color: #fff3c4; }
+.m5-frow b { flex: 1; }
+.m5-rank { width: 26px; text-align: center; font-weight: 900; }
+.m5-ftotal { font-family: var(--font-display); font-size: 26px; direction: ltr; }
+.m5-break { margin: 6px 0; }
+.m5-break summary { cursor: pointer; font-weight: 900; opacity: .9; }
+
+/* mode tile */
+.mtile.t-m50 { background: linear-gradient(160deg, #2e2a5a, #13112b); overflow: hidden; }
+.m50-art { position: absolute; inset: 0; display: grid; place-items: center; }
+.m50-art b { position: relative; z-index: 2; font-family: var(--font-display); font-weight: 400; font-size: calc(var(--h) * .22); color: #ffd257; direction: ltr;
+  text-shadow: 0 4px 0 #7a4b00, 0 0 24px rgba(255, 200, 60, .6); margin-bottom: 52%; }
+.m50-art i { position: absolute; width: 26%; aspect-ratio: .7; border-radius: 8%; background: #fff url(../assets/cards/back.png) center / cover; box-shadow: 0 6px 12px rgba(0, 0, 0, .45); top: 34%; }
+.m50-art i:nth-child(2) { transform: translateX(-38%) rotate(-14deg); }
+.m50-art i:nth-child(3) { transform: rotate(0); top: 31%; }
+.m50-art i:nth-child(4) { transform: translateX(38%) rotate(14deg); }
+.new-tag { position: absolute; top: 8px; right: 8px; z-index: 3; padding: 2px 8px; border-radius: 99px; background: #ff4f3a; color: #fff; font-weight: 900; font-size: 12px; box-shadow: 0 2px 0 #a8321b; }
+.m5-lobby-tag { display: block; width: fit-content; margin: 0 auto 10px; padding: 4px 16px; border-radius: 99px; background: #2e2a5a; color: #ffd257; font-family: var(--font-display); font-size: 20px; box-shadow: inset 0 0 0 2px #ffd257; }
+
+/* keep the scores left of the top player's avatar */
+#game.mode-m50 .m5-sb { justify-content: flex-start; margin-right: auto; max-width: calc(50% - var(--av) * .75 - 70px); }
+
