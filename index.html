@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0e5a33">
   <title>Chkobba · شكبة</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&family=Lalezar&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=4">
-  <link rel="stylesheet" href="css/menu.css?v=4">
-  <link rel="stylesheet" href="css/table.css?v=4">
+  <!-- fonts are bundled with the game (Discord blocks Google Fonts inside Activities) -->
+  <link rel="preload" href="assets/fonts/lalezar-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/menu.css?v=7">
+  <link rel="stylesheet" href="css/table.css?v=7">
 </head>
 <body>
 <div id="app">
@@ -147,7 +148,7 @@
   <div class="toast" id="toast"></div>
 </div>
 
-<script src="js/config.js?v=4"></script>
+<script src="js/config.js?v=7"></script>
 <!-- Libraries from public CDNs (normal web / itch.io). Inside Discord these are blocked, and the block below loads them through Discord's proxy. -->
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -155,18 +156,18 @@
   if (window.IN_DISCORD) {
     if (typeof Peer === 'undefined') document.write('<script src="/.proxy/unpkg/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
     if (!window.supabase) document.write('<script src="/.proxy/jsdelivr/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>');
-    document.write('<script src="js/vendor/discord-sdk.js?v=4"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
+    document.write('<script src="js/vendor/discord-sdk.js?v=7"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
   }
 </script>
-<script src="js/i18n.js?v=4"></script>
-<script src="js/cards.js?v=4"></script>
-<script src="js/audio.js?v=4"></script>
-<script src="js/engine.js?v=4"></script>
-<script src="js/social.js?v=4"></script>
-<script src="js/cloud.js?v=4"></script>
-<script src="js/session.js?v=4"></script>
-<script src="js/table-fx.js?v=4"></script>
-<script src="js/game-ui.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/i18n.js?v=7"></script>
+<script src="js/cards.js?v=7"></script>
+<script src="js/audio.js?v=7"></script>
+<script src="js/engine.js?v=7"></script>
+<script src="js/social.js?v=7"></script>
+<script src="js/cloud.js?v=7"></script>
+<script src="js/session.js?v=7"></script>
+<script src="js/table-fx.js?v=7"></script>
+<script src="js/game-ui.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
 </body>
 </html>

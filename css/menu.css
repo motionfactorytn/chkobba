@@ -609,3 +609,10 @@
 .gear-btn .gear-img { width: 30px; height: 32px; }
 @media (max-height: 520px) { .gear-img { width: 28px; height: 30px; } }
 
+
+/* menus (not the shop): green felt background from the reference image */
+.screen > .menu-bg { background: url(../assets/ui/menu-bg.webp) center / cover no-repeat, #12a83a; }
+.screen > .menu-bg .mb-cards { display: none; }
+.screen > .menu-bg::after { background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0, 0, 0, .35) 100%); }
+#modes, #menu, #lobby { background: #12a83a; }
+

@@ -301,3 +301,32 @@
 .table-zone { z-index: 2; }
 .emote-grid.anim { max-height: 232px; overflow-y: auto; scrollbar-width: thin; }
 
+
+/* full-screen L7AYA animation */
+.haya-fx { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: grid; place-items: center; }
+.haya-fx img { width: 100%; height: 100%; object-fit: cover; }
+
+
+/* cards: instant taps on phones, no text selection / long-press menu; the hint text never catches taps */
+.my-hand .card, .table-cards .card { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.my-hand .card img, .table-cards .card img { -webkit-user-drag: none; }
+#game .hand-zone > .hint, #game .hand-zone > .turn-bar { pointer-events: none; }
+
+
+/* end-of-match titles */
+.titles { margin: 14px 0 4px; }
+.titles-head { text-align: center; font-family: var(--font-display); font-size: 26px; color: #ffe27a; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); margin-bottom: 8px; }
+.titles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.title-badge {
+  position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px;
+  padding: 10px 8px 9px; border-radius: 16px; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06));
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .18), 0 4px 10px rgba(0, 0, 0, .25);
+  opacity: 0; animation: titleIn .45s cubic-bezier(.2, 1.5, .4, 1) forwards; animation-delay: calc(.6s + var(--i) * .12s);
+}
+.title-badge.me { background: linear-gradient(180deg, rgba(255, 220, 100, .45), rgba(255, 160, 40, .25)); box-shadow: inset 0 0 0 2px #ffd257, 0 0 16px rgba(255, 210, 87, .55), 0 4px 10px rgba(0, 0, 0, .25); }
+.title-badge .ti { font-size: 34px; line-height: 1.1; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35)); }
+.title-badge b { font-family: var(--font-display); font-weight: 400; font-size: 21px; line-height: 1.15; }
+.title-badge .tn { font-weight: 900; font-size: 13px; color: #ffe9a8; }
+.title-badge small { font-size: 11px; line-height: 1.3; opacity: .78; }
+@keyframes titleIn { from { opacity: 0; transform: scale(.6) translateY(10px); } to { opacity: 1; transform: none; } }

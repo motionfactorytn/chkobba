@@ -52,6 +52,9 @@
 
   function teamOf(seat) { return seat % 2; }
 
+  // Per-player totals over the whole match, used for the end-of-match titles.
+  function newMatchStats() { return { sevens: 0, aces: 0, dinari: 0, sixes: 0, chk: 0, faults: 0, breaks: 0, big7: 0, kibik: 0 }; }
+
   function createMatch(opts) {
     var n = opts.mode === 4 ? 4 : 2;
     var st = {
@@ -68,8 +71,9 @@
     };
     for (var i = 0; i < n; i++) {
       var p = opts.players[i] || {};
-      st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, hand: [], captured: [], chk: 0 });
+      st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, hand: [], captured: [], chk: 0, ms: newMatchStats() });
     }
+    st.matchChk = 0; // all chkobbas of the match: every 4th one breaks the table
     return st;
   }
 
@@ -146,7 +150,11 @@
       taken.forEach(function (t) { p.captured.push(t); });
       st.lastCapturer = seat;
       var chk = st.table.length === 0 && !lastPlayOfRound;
-      if (chk) p.chk += 1;
+      if (chk) {
+        p.chk += 1; p.ms.chk += 1;
+        st.matchChk += 1;
+        if (st.matchChk % 4 === 0) p.ms.breaks += 1; // same rule as the table effects: the 4th chkobba shatters it
+      }
       var haya = c.id === 'd7' || mv.take.indexOf('d7') >= 0;
       events.push({ type: 'capture', seat: seat, card: c.id, take: mv.take.slice(), chkobba: chk, haya: haya });
     } else {
@@ -160,6 +168,7 @@
         st.players[to].captured.push(c);
         lost.forEach(function (t) { st.players[to].captured.push(t); });
         st.lastCapturer = to;
+        p.ms.faults += 1;
         events.push({ type: 'penalty', seat: seat, to: to, card: c.id, take: best.slice() });
       } else {
         st.table.push(c);
@@ -220,7 +229,42 @@
     return { teams: teams, points: pts };
   }
 
+  function addRoundStats(st) {
+    st.players.forEach(function (p, i) {
+      var cap = p.captured;
+      var sev = countBy(cap, function (c) { return c.r === 7; });
+      p.ms.sevens += sev;
+      p.ms.sixes += countBy(cap, function (c) { return c.r === 6; });
+      p.ms.aces += countBy(cap, function (c) { return c.r === 1; });
+      p.ms.dinari += countBy(cap, function (c) { return c.s === 'd'; });
+      if (sev >= 3) p.ms.big7 += 1;                                  // took more than two 7s in one round
+      if (st.n === 4 && sev === 4) st.players[(i + 2) % 4].ms.kibik += 1; // the partner took the whole bermila alone
+    });
+  }
+
+  // End-of-match titles: [{ seat, id }]. `spent[seat]` = that player sent a gift or a shop emote this match.
+  function matchTitles(st, spent) {
+    var out = [], P = st.players;
+    function most(key, id) {
+      var best = Math.max.apply(null, P.map(function (p) { return p.ms[key]; }));
+      if (best > 0) P.forEach(function (p, i) { if (p.ms[key] === best) out.push({ seat: i, id: id }); });
+    }
+    most('big7', 'barmila');
+    most('aces', 'lsousa');
+    most('chk', 'chkabji');
+    most('dinari', 'dinari');
+    most('breaks', 'kassar');
+    P.forEach(function (p, i) {
+      if (p.ms.kibik > 0) out.push({ seat: i, id: 'kibik' });
+      if (p.ms.faults > 0) out.push({ seat: i, id: 'hseb' });
+      if (!p.ms.sevens && !p.ms.sixes && !p.ms.dinari) out.push({ seat: i, id: 'bhim' });
+      if (p.kind !== 'bot' && !(spent && spent[i])) out.push({ seat: i, id: 'fakir' });
+    });
+    return out;
+  }
+
   function endRound(st) {
+    addRoundStats(st);
     var res = scoreRound(st);
     st.teamScores[0] += res.points[0].total;
     st.teamScores[1] += res.points[1].total;
@@ -332,6 +376,7 @@
     isLegal: isLegal,
     applyMove: applyMove,
     viewFor: viewFor,
+    matchTitles: matchTitles,
     botMove: botMove,
     teamOf: teamOf,
     sameSet: sameSet

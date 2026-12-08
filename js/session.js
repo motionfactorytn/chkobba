@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var TURN_MS = 8000;      // each turn lasts 8 seconds online
+  var TURN_MS = 12000;     // each turn lasts 12 seconds online
   var EMOTE_MS = 8000;     // a player can send one emote every 8 seconds
   var PREFIX = 'chkobba-tn-v1-';
   var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -45,6 +45,7 @@
       players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null }; })
     });
     this.st.seq = prevSeq + 1;
+    this.spent = {}; // seats that sent a gift or a shop emote this match (else: the "poor" title)
   };
 
   HostGame.prototype.start = function () { Engine.startRound(this.st); this._push(); };
@@ -74,6 +75,7 @@
     v.timeLeft = this.st.deadline ? Math.max(0, this.st.deadline - Date.now()) : 0;
     // online rooms: everybody sees the host's table and card back
     if (this.online && window.Social && Social.mySkin) v.skin = Social.mySkin();
+    if (this.st.phase === 'matchEnd') v.titles = Engine.matchTitles(this.st, this.spent);
     return v;
   };
 
@@ -114,6 +116,7 @@
     var now = Date.now();
     if (this._lastEmote[seat] && now - this._lastEmote[seat] < EMOTE_MS - 500) return;
     this._lastEmote[seat] = now;
+    if (/^a:/.test(e)) this.spent[seat] = 1; // animated emotes are bought in the shop
     this.emit('emoji', seat, e);
     this.seats.forEach(function (s) { if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'emoji', seat: seat, e: e }); });
     void self;
@@ -128,6 +131,7 @@
   HostGame.prototype.gift = function (from, to, g) {
     if (typeof g !== 'string' || !/^[a-z]{2,10}$/.test(g)) return;
     if (!(to >= 0 && to < this.seats.length) || to === from) return;
+    this.spent[from] = 1;
     this.emit('gift', from, to, g);
     this._send({ t: 'gift', from: from, to: to, g: g });
   };

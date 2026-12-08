@@ -173,7 +173,10 @@
   }
 
   /* ---------- selection / input ---------- */
-  function myTurn() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !waiting && !busy; }
+  // Input is accepted as soon as the shown state says it's my turn, even while the previous move's animation
+  // (opponent's card flying in, chkobba / haya effects…) is still playing: blocking taps during `busy`
+  // made cards feel "stuck" for 1-3 seconds. The host still validates every move.
+  function myTurn() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !waiting; }
 
   function options() {
     if (!sel || !cur) return [];
@@ -354,7 +357,7 @@
     } else if (cap.haya) {
       // same for the haya: the word and its sound when the card lands on the table
       hayaShown = true;
-      showBanner(t('haya'), true); Sfx.haya();
+      hayaFx(); Sfx.haya();
       await wait(550);
     } else {
       Sfx.capture();
@@ -441,6 +444,24 @@
     setTimeout(function () { b.classList.remove('show'); }, 1550);
   }
 
+  // Full-screen "L7AYA" animation (34 transparent frames packed in one animated webp, played once).
+  // The file is fetched once; each play gets a fresh blob URL so the animation restarts from frame 1.
+  var HAYA_SRC = 'assets/fx/haya.webp', HAYA_MS = 1450, hayaBlob = null;
+  function loadHaya() {
+    if (hayaBlob || !window.fetch) return;
+    hayaBlob = 'loading';
+    fetch(HAYA_SRC).then(function (r) { return r.blob(); }).then(function (b) { hayaBlob = b; }, function () { hayaBlob = null; });
+  }
+  setTimeout(loadHaya, 3000);
+  function hayaFx() {
+    if (!(hayaBlob instanceof Blob)) { loadHaya(); showBanner(t('haya'), true); return; } // not loaded yet: old banner
+    var url = URL.createObjectURL(hayaBlob);
+    var o = document.createElement('div'); o.className = 'haya-fx';
+    var im = new Image(); im.alt = ''; im.src = url; o.appendChild(im);
+    document.body.appendChild(o);
+    setTimeout(function () { o.remove(); URL.revokeObjectURL(url); }, HAYA_MS);
+  }
+
   /* ---------- view pipeline ---------- */
   function push(v) { queue.push(v); if (!busy) pump(); }
 
@@ -481,6 +502,7 @@
     if (rebuild) buildSeats();
     sizeCards();
     renderState(v);
+    renderSelection(); // cards become tappable right away, not only after the animations end
 
     var dests = {};
     v.events.forEach(function (e) {
@@ -505,7 +527,7 @@
     // whoever takes the 7♦ (also together with a chkobba, or in the last sweep of the round) gets the haya moment
     var sweptHaya = v.events.some(function (e) { return e.type === 'sweep' && e.cards.indexOf('d7') >= 0; });
     // (a haya together with a chkobba comes right after the chkobba; a plain haya already played on landing)
-    if ((cap && cap.haya && !hayaShown) || sweptHaya) { showBanner(t('haya'), true); Sfx.haya(); await wait(900); }
+    if ((cap && cap.haya && !hayaShown) || sweptHaya) { hayaFx(); Sfx.haya(); await wait(HAYA_MS); }
     hayaShown = false;
 
     if (v.phase === 'roundEnd' || v.phase === 'matchEnd') {
@@ -579,6 +601,24 @@
     setTimeout(function () { c.remove(); }, 4500);
   }
 
+  // End-of-match titles (computed by the host): one badge per title, mine highlighted.
+  var TITLE_ICON = { barmila: '👑', lsousa: '🦝', chkabji: '🧹', dinari: '💎', kibik: '🛋️', fakir: '🥲', bhim: '🫏', hseb: '🧮', kassar: '🔨' };
+  function titlesHtml(v) {
+    var list = (v.titles || []).filter(function (x) { return TITLE_ICON[x.id] && v.players[x.seat]; });
+    if (!list.length) return '';
+    // my titles first, then the others in seat order
+    list.sort(function (a, b) { return (b.seat === v.mySeat) - (a.seat === v.mySeat) || a.seat - b.seat; });
+    return '<div class="titles"><div class="titles-head">' + t('titlesHead') + '</div><div class="titles-grid">' +
+      list.map(function (x, i) {
+        var me = x.seat === v.mySeat;
+        return '<div class="title-badge' + (me ? ' me' : '') + '" style="--i:' + i + '">' +
+          '<span class="ti">' + TITLE_ICON[x.id] + '</span>' +
+          '<b>' + t('tt_' + x.id) + '</b>' +
+          '<span class="tn">' + (me ? t('you') : esc(v.players[x.seat].name)) + '</span>' +
+          '<small>' + t('td_' + x.id) + '</small></div>';
+      }).join('') + '</div></div>';
+  }
+
   function showMatchResult(v) {
     var won = v.winner === v.myTeam;
     Social.Stats.add('matches');
@@ -592,7 +632,7 @@
     if (won) { Sfx.win(); confetti(); } else Sfx.lose();
     var html = '<h2 class="result-title">' + title + '</h2>' +
       '<div class="result-score"><span class="u">' + v.teamScores[v.myTeam] + '</span> – <span class="th">' + v.teamScores[1 - v.myTeam] + '</span></div>' +
-      scoreTable(v) +
+      scoreTable(v) + titlesHtml(v) +
       '<div class="sheet-actions">' +
       (opts.canNext ? '<button class="btn green" id="btnAgain">' + t('playAgain') + '</button>' : '') +
       '<button class="btn ghost" id="btnMenu">' + t('menu') + '</button></div>' +
@@ -757,12 +797,18 @@
   /* ---------- public ---------- */
   var GameUI = {
     init: function () {
-      $('myHand').addEventListener('click', function (e) {
-        var c = e.target.closest('.card'); if (c) onHandClick(c.dataset.cid);
-      });
-      $('tableCards').addEventListener('click', function (e) {
-        var c = e.target.closest('.card'); if (c) { e.stopPropagation(); onTableClick(c.dataset.cid); }
-      });
+      // Cards react on finger/mouse down: a "click" is dropped by phones when the finger moves a little,
+      // which made cards feel hard to pick.
+      function onDown(el, fn) {
+        el.addEventListener('pointerdown', function (e) {
+          if (e.button > 0) return;
+          var c = e.target.closest('.card'); if (!c || !c.dataset.cid) return;
+          e.stopPropagation(); fn(c.dataset.cid);
+        });
+      }
+      onDown($('myHand'), onHandClick);
+      onDown($('tableCards'), onTableClick);
+      $('tableCards').addEventListener('click', function (e) { if (e.target.closest('.card')) e.stopPropagation(); });
       $('board').addEventListener('click', function (e) {
         if (!e.target.closest('.card') && sel) { sel = null; picked = []; renderSelection(); }
       });

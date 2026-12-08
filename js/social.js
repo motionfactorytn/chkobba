@@ -548,10 +548,79 @@
   }
 
   // Animate a gift flying from one rect to another (rects in viewport coords).
+  // Expensive gifts get a show: the crown rises slowly from the sender, travels to the middle of the screen,
+  // shines there, then dives onto the receiver. The gift box flies to the middle, shakes, then goes to the receiver.
+  function showFly(id, a, b, toRect, onLanded) {
+    var g = GIFTS[id], crown = id === 'crown';
+    var c = { x: innerWidth / 2, y: innerHeight * .44 };
+    var T = crown ? { appear: 1000, toMid: 1100, shine: 1300, dive: 650 } : { appear: 500, toMid: 800, shine: 1200, dive: 600 };
+    var total = T.appear + T.toMid + T.shine + T.dive;
+    var o1 = T.appear / total, o2 = (T.appear + T.toMid) / total, o3 = (T.appear + T.toMid + T.shine) / total;
+    var big = crown ? 4 : 3.2;
+    function at(p, s, r) { return 'translate(' + p.x + 'px,' + p.y + 'px) translate(-50%,-50%) scale(' + s + ') rotate(' + (r || 0) + 'deg)'; }
+    var el = fxEl('gift-fly show-' + id, g.e, 0, 0);
+    var frames = crown ? [
+      { transform: at(a, 0, -20), opacity: 0, easing: 'cubic-bezier(.2,.9,.3,1)' },
+      { transform: at({ x: a.x, y: a.y - 30 }, 1.3, 0), opacity: 1, offset: o1, easing: 'cubic-bezier(.45,0,.3,1)' },
+      { transform: at(c, big, 0), opacity: 1, offset: o2 },
+      { transform: at(c, big * 1.08, 0), opacity: 1, offset: (o2 + o3) / 2 },
+      { transform: at(c, big, 0), opacity: 1, offset: o3, easing: 'cubic-bezier(.6,0,.8,.4)' },
+      { transform: at(b, 1, 0), opacity: 1 }
+    ] : [
+      { transform: at(a, 0, 0), opacity: 0, easing: 'cubic-bezier(.2,1.6,.4,1)' },
+      { transform: at(a, 1.4, 0), opacity: 1, offset: o1, easing: 'cubic-bezier(.45,0,.3,1)' },
+      { transform: at(c, big, 360), opacity: 1, offset: o2 },
+      { transform: at(c, big, 348), opacity: 1, offset: o2 + (o3 - o2) * .15 },
+      { transform: at(c, big, 372), opacity: 1, offset: o2 + (o3 - o2) * .3 },
+      { transform: at(c, big, 350), opacity: 1, offset: o2 + (o3 - o2) * .45 },
+      { transform: at(c, big * 1.15, 360), opacity: 1, offset: o2 + (o3 - o2) * .7 },
+      { transform: at(c, big, 360), opacity: 1, offset: o3, easing: 'cubic-bezier(.6,0,.8,.4)' },
+      { transform: at(b, 1, 720), opacity: 1 }
+    ];
+    Sfx.whoosh();
+    var anim = el.animate(frames, { duration: total, fill: 'forwards' });
+    // the moment in the middle of the screen: dim the table a bit, light rays, sparkles
+    setTimeout(function () {
+      var dim = fxEl('gift-dim', '', 0, 0);
+      var rays = fxEl('gift-rays' + (crown ? ' gold' : ''), '', c.x, c.y);
+      var glow = fxEl('gift-glow' + (crown ? ' gold' : ''), '', c.x, c.y);
+      Sfx.gift(crown ? 'crown' : 'box');
+      burst(c.x, c.y, crown ? ['✨', '⭐', '💫', '✨'] : ['🎉', '✨', '🪙', '🎊'], crown ? 18 : 16, crown ? 170 : 140);
+      if (crown) setTimeout(function () { burst(c.x, c.y, ['✨', '⭐'], 12, 220); }, 500);
+      setTimeout(function () { [dim, rays, glow].forEach(function (n) { n.classList.add('out'); setTimeout(function () { n.remove(); }, 400); }); }, T.shine - 150);
+    }, T.appear + T.toMid);
+    var done = false, last = null, trailFrom = T.appear + T.toMid + T.shine, t0 = performance.now();
+    (function trail() {
+      if (done) return;
+      var now = performance.now() - t0;
+      var r = el.getBoundingClientRect();
+      if (r.width && (now < T.appear + T.toMid || now > trailFrom)) {
+        var p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        var from = last || p, dist = Math.hypot(p.x - from.x, p.y - from.y), steps = Math.max(1, Math.ceil(dist / 9));
+        for (var i = 1; i <= steps; i++) {
+          var k = i / steps;
+          var tr = fxEl('gift-trail' + (crown ? ' gold' : ''), '', from.x + (p.x - from.x) * k, from.y + (p.y - from.y) * k);
+          (function (node) { setTimeout(function () { node.remove(); }, 650); })(tr);
+        }
+        last = p;
+      } else last = null;
+      requestAnimationFrame(trail);
+    })();
+    function land() {
+      if (done) return; done = true; el.remove();
+      var fl = fxEl('gift-flash', '', b.x, b.y); setTimeout(function () { fl.remove(); }, 700);
+      impact(id, b, toRect);
+      if (onLanded) setTimeout(onLanded, crown ? 3600 : 1800);
+    }
+    anim.finished.then(land, land);
+    setTimeout(land, total + 150);
+  }
+
   function fly(id, fromRect, toRect, onLanded) {
     var g = GIFTS[id];
     if (!g || !fromRect || !toRect) return;
     var a = center(fromRect), b = center(toRect);
+    if (id === 'crown' || id === 'box') { showFly(id, a, b, toRect, onLanded); return; }
     var lift = Math.max(90, Math.abs(a.x - b.x) * .25);
     var mid = { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - lift };
     var el = fxEl('gift-fly', g.e, 0, 0);
