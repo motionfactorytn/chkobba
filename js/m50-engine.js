@@ -267,7 +267,6 @@
         taken.forEach(function (x) { p.pile.push(x); });
         p.pile.push(c);
         events.push({ type: 'take', seat: seat, card: c.id, from: mv.target, cards: taken.map(function (x) { return x.id; }) });
-        if (mv.target !== 'table' && st.rule !== 'tarbeg') feed(st, mv.target, events);
       }
     } else if (mv.type === 'pair') {
       var two = p.hand.filter(function (h) { return h.r === mv.rank; }).slice(0, 2);
@@ -283,6 +282,9 @@
       three.forEach(function (x) { p.pile.push(x); });
       events.push({ type: 'triple', seat: seat, cards: three.map(function (x) { return x.id; }), from: mv.target, took: took.map(function (x) { return x.id; }) });
     }
+
+    // base rule: a table top that matches somebody's exposed card goes to that pile by itself
+    if (st.rule !== 'tarbeg') autoFeed(st, seat, mv.type === 'play' && mv.target !== null && mv.target !== 'table' ? mv.target : null, events);
 
     // next player who still has cards; new hands when everybody is empty; round over when the deck is empty too
     var anyHand = st.players.some(function (q) { return q.hand.length; });
@@ -300,16 +302,22 @@
     return true;
   }
 
-  /* Base rule (asked by the game owner): when a player loses the top of their pile and the newly shown card has the
-     same value as the table stack's top, the table's cards of that value go straight onto that player's pile. */
+  /* Base rule (asked by the game owner): whenever the table stack's top card has the same value as a player's exposed
+     card (any player, the mover included), the table's cards of that value go straight onto that player's pile.
+     If several players match: first the player whose pile just changed, then in turn order from the mover. */
   function topR(a) { return a.length ? a[a.length - 1].r : 0; }
   function popRun(a, r) { var out = []; while (a.length && a[a.length - 1].r === r) out.unshift(a.pop()); return out; }
-  function feed(st, seat, events) {
-    var pl = st.players[seat].pile, r = topR(pl);
-    if (!r || topR(st.table) !== r) return;
-    var run = popRun(st.table, r);
-    run.forEach(function (x) { pl.push(x); });
-    events.push({ type: 'feed', from: 'table', to: seat, cards: run.map(function (x) { return x.id; }) });
+  function autoFeed(st, mover, prefer, events) {
+    for (var guard = 0; guard < 12; guard++) {
+      var r = topR(st.table); if (!r) return;
+      var order = prefer !== null && prefer !== undefined ? [prefer] : [];
+      for (var k = 0; k < st.n; k++) { var s = (mover + k) % st.n; if (order.indexOf(s) < 0) order.push(s); }
+      var who = order.filter(function (s2) { return topR(st.players[s2].pile) === r; })[0];
+      if (who === undefined) return;
+      var run = popRun(st.table, r), pl = st.players[who].pile;
+      run.forEach(function (x) { pl.push(x); });
+      events.push({ type: 'feed', from: 'table', to: who, cards: run.map(function (x) { return x.id; }) });
+    }
   }
 
   /* "Tarbeg" rule (room option): whenever two exposed tops show the same value (the table stack and/or players'

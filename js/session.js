@@ -157,17 +157,35 @@
   };
   HostGame.prototype.localMusic = function (id) { this.music(this.localSeat, id); };
 
-  // Bots sometimes throw a tomato at whoever swept the table on them.
+  /* Bots sometimes throw a tomato at a REAL player who hurt them (never at another bot, never at a partner):
+     classic: a chkobba (often) or a big capture (rarely); -50: taking cards from the bot's pile (often) or from the
+     table (rarely). Each bot waits at least 20 s between two tomatoes. */
   HostGame.prototype._botReact = function () {
-    var self = this, st = this.st;
-    if (this.E !== Engine) return; // classic mode only
+    var self = this, st = this.st, classic = this.E === Engine;
+    this._tomatoAt = this._tomatoAt || {};
+    var human = function (i) { return i >= 0 && self.seats[i] && self.seats[i].kind !== 'bot'; };
+    var throwAt = function (bot, target, chance) {
+      if (!self.seats[bot] || self.seats[bot].kind !== 'bot' || !human(target) || Math.random() >= chance) return;
+      if (Date.now() - (self._tomatoAt[bot] || 0) < 20000) return;
+      self._tomatoAt[bot] = Date.now();
+      // kept apart from this.timers: the next move clears those, which used to cancel the tomato before it flew
+      self.fxTimers = self.fxTimers || [];
+      self.fxTimers.push(setTimeout(function () { self.gift(bot, target, 'tomato'); }, self._animDelay() + 700 + Math.random() * 900));
+    };
     (st.events || []).forEach(function (e) {
-      if (e.type !== 'capture' || !e.chkobba) return;
-      self.seats.forEach(function (s, i) {
-        if (s.kind === 'bot' && Engine.teamOf(i) !== Engine.teamOf(e.seat) && Math.random() < .35) {
-          self.timers.push(setTimeout(function () { self.gift(i, e.seat, 'tomato'); }, self._animDelay() + 900));
+      if (classic) {
+        if (e.type !== 'capture' || !human(e.seat)) return;
+        var big = (e.take ? e.take.length : 0) >= 3;
+        self.seats.forEach(function (s, i) {
+          if (Engine.teamOf(i) !== Engine.teamOf(e.seat)) throwAt(i, e.seat, e.chkobba ? .35 : big ? .08 : 0);
+        });
+      } else {
+        if (e.type === 'take' || e.type === 'triple') {
+          if (e.from === 'table') self.seats.forEach(function (s, i) { if (i !== e.seat) throwAt(i, e.seat, .04); });
+          else throwAt(+e.from, e.seat, e.type === 'triple' ? .6 : .4);
         }
-      });
+        if (e.type === 'tarbeg') e.parts.forEach(function (p) { if (p.from !== 'table') throwAt(+p.from, e.seat, .5); });
+      }
     });
   };
 
@@ -221,7 +239,7 @@
     this.seats.forEach(function (s) { if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'toast', key: key, vars: vars }); });
   };
 
-  HostGame.prototype.destroy = function () { this._clear(); this._h = {}; };
+  HostGame.prototype.destroy = function () { this._clear(); (this.fxTimers || []).forEach(clearTimeout); this.fxTimers = []; this._h = {}; };
 
   /* ---------------- Online room (host side) ---------------- */
   // PeerJS broker: the free public server, or through Discord's proxy inside a Discord Activity.

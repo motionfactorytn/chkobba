@@ -469,8 +469,11 @@
     var take = ev.filter(function (e) { return e.type === 'take'; })[0], landed = null;
     if (!first && take) landed = await takePrelude(take, v);
     // base rule: the table's cards of the victim's new top value go onto the victim's pile
-    var fed = ev.filter(function (e) { return e.type === 'feed'; })[0], fedAt = null;
-    if (!first && fed && active()) { await wait(200); fedAt = await movePrelude([{ from: fed.from, cards: fed.cards }], fed.to); }
+    var feeds = ev.filter(function (e) { return e.type === 'feed'; }), fedAt = [];
+    for (var fi = 0; fi < feeds.length && !first && active(); fi++) {
+      await wait(fi ? 120 : 200);
+      fedAt.push(await movePrelude([{ from: feeds[fi].from, cards: feeds[fi].cards }], feeds[fi].to));
+    }
     // "Tarbeg": the presser laughs and every matching card flies to them
     var tb = ev.filter(function (e) { return e.type === 'tarbeg'; })[0], tbAt = null;
     if (!first && tb && active()) {
@@ -482,7 +485,7 @@
     if (!active()) return;
     var before = first ? new Map() : snapshot();
     if (landed) [take.card].concat(take.cards).forEach(function (id) { before.set(id, landed); }); // already flew there
-    if (fedAt) fed.cards.forEach(function (id) { before.set(id, fedAt); });
+    fedAt.forEach(function (at, k) { if (at) feeds[k].cards.forEach(function (id) { before.set(id, at); }); });
     if (tbAt) tb.parts.forEach(function (p) { p.cards.forEach(function (id) { before.set(id, tbAt); }); });
     // a Tarbeg between turns must not wipe the card the player is choosing
     var onlyTb = ev.length && ev.every(function (e) { return e.type === 'tarbeg' || e.type === 'tarbegFail'; });
