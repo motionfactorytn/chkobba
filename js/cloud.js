@@ -86,6 +86,7 @@
     if (dlog.length > 14) dlog.shift();
     console.log('[discord]', msg);
   }
+  window.chkLog = function (m) { if (window.IN_DISCORD) dbg(m); }; // other parts (audio) can write to the Discord log too
   function errMsg(e) { return (e && (e.message || e.error || e.code)) ? String(e.message || e.error || e.code) : JSON.stringify(e); }
 
   function discordLogin(haveSession, manual) {

@@ -17,10 +17,21 @@
       musicBus.gain.value = 0;
       musicBus.connect(ctx.destination);
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running' && ctx.resume) {
+      var p = ctx.resume();
+      if (p && p.then) p.then(audioLog, function (e) { alog('audio resume failed: ' + (e && e.name)); });
+    } else audioLog();
     Object.keys(SAMPLES).forEach(loadSample);
     Music.sync();
     return ctx;
+  }
+
+  // Discord diagnostics: the sound state is written once per change in the profile log
+  var lastAudio = '';
+  function alog(m) { if (window.chkLog) window.chkLog(m); }
+  function audioLog() {
+    var s = 'audio ' + (ctx ? ctx.state : 'none') + ' ' + (ctx ? ctx.sampleRate : '') + 'Hz sfx=' + (enabled ? 'on' : 'off') + ' files=' + Object.keys(buffers).length;
+    if (s !== lastAudio) { lastAudio = s; alog(s); }
   }
 
   function noise(dur, freq, q, vol, when, type, dest) {
@@ -72,7 +83,8 @@
     loading[name] = true;
     fetch(SAMPLES[name]).then(function (r) { return r.arrayBuffer(); })
       .then(function (ab) { return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); })
-      .then(function (buf) { buffers[name] = buf; }, function () { loading[name] = false; });
+      .then(function (buf) { buffers[name] = buf; if (name === 'click') audioLog(); },
+        function (e) { loading[name] = false; alog('sound file failed: ' + name + ' ' + (e && (e.name || e.message))); });
   }
   function playSample(name) {
     if (!ctx || !enabled || !buffers[name]) return false;
@@ -161,7 +173,7 @@
   function playSong() {
     var el = songEl();
     el.volume = Math.max(0, Math.min(1, musicVol * 0.85));
-    var p = el.play(); if (p && p.catch) p.catch(function () { /* blocked until the next tap: retried by sync() */ });
+    var p = el.play(); if (p && p.catch) p.catch(function (e) { alog('song blocked: ' + (e && e.name)); /* retried by sync() on the next tap */ });
   }
 
   var Music = {
