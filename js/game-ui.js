@@ -53,8 +53,10 @@
       var plate = document.createElement('div');
       plate.className = 'pavatar team' + p.team + (rel !== 0 ? ' giftable' : '');
       if (rel !== 0) plate.onclick = giftClick(seat);
+      // account picture (Google / Discord) when the player has one; otherwise the coloured letter as before
+      var photo = p.av && /^(https:\/\/|\/\.proxy\/)/.test(p.av) ? '<img class="seat-photo" alt="" referrerpolicy="no-referrer" src="' + esc(p.av) + '">' : '';
       plate.innerHTML = '<span class="avatar" style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' +
-        esc((p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</span><span class="pgifts"></span>';
+        (photo || esc((p.name || '?').trim().charAt(0).toUpperCase() || '?')) + '</span><span class="pgifts"></span>';
       root.appendChild(plate);
       var nm = document.createElement('span');
       nm.className = 'pname'; nm.textContent = p.name;

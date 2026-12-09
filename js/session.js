@@ -46,7 +46,7 @@
     // so restarting it at 0 made "play again" look frozen
     var prevSeq = this.st ? this.st.seq : 0;
     this.st = this.E.createMatch({
-      mode: this.opts.mode, target: this.opts.target,
+      mode: this.opts.mode, target: this.opts.target, rule: this.opts.rule,
       players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null, av: s.av || '' }; })
     });
     this.st.seq = prevSeq + 1;
@@ -61,12 +61,14 @@
     var st = this.st, self = this;
     this._clear();
     var seat = st.turn, humanTurn = st.phase === 'play' && this.seats[seat].kind !== 'bot';
-    st.deadline = this.online && humanTurn ? Date.now() + TURN_MS + this._animDelay() : 0;
+    var kd = this._keepDeadline; this._keepDeadline = undefined; // a "Tarbeg" between turns keeps the running turn clock
+    st.deadline = kd !== undefined ? kd : (this.online && humanTurn ? Date.now() + TURN_MS + this._animDelay() : 0);
     this.seats.forEach(function (s, i) {
       if (s.kind === 'local') self.emit('view', self._view(i));
       else if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'view', v: self._view(i) });
     });
     this._botReact();
+    this._botTarbeg();
     if (st.phase !== 'play') return;
     if (this.seats[seat].kind === 'bot') {
       this.timers.push(setTimeout(function () { self._auto(seat); }, 700 + this._animDelay()));
@@ -90,9 +92,11 @@
       if (e.type === 'capture') d += 700;
       if (e.type === 'drop') d += 350;
       if (e.type === 'penalty') d += 1700;
-      if (e.type === 'take') d += 900;    // -50 mode
+      if (e.type === 'take') d += 1500 + 380 * (e.cards ? e.cards.length : 1); // -50 mode: fly, absorb one by one, go to the pile
       if (e.type === 'pair' || e.type === 'stack') d += 700;
       if (e.type === 'triple') d += 1700;
+      if (e.type === 'feed') d += 700 + 250 * e.cards.length;
+      if (e.type === 'tarbeg') d += 1600 + 200 * e.parts.reduce(function (a, p) { return a + p.cards.length; }, 0);
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
     });
@@ -167,9 +171,37 @@
     });
   };
 
+  /* -50 "Tarbeg" rule: any player may press at any time; the first press wins the matching cards.
+     seen = the view number the player was looking at: if the board changed since (somebody was faster) and there is
+     nothing left to take, the press is simply ignored instead of punished. */
+  HostGame.prototype.tarbeg = function (seat, seen) {
+    var st = this.st, E = this.E;
+    if (!E.tarbeg || st.rule !== 'tarbeg' || st.phase !== 'play') return false;
+    if (typeof seen === 'number' && seen < st.seq && !E.tarbegValue(st, seat)) return false;
+    var keep = st.deadline;
+    var r = E.tarbeg(st, seat, Date.now());
+    if (!r) return false;
+    this._keepDeadline = keep ? keep + this._animDelay() : 0;
+    this._push();
+    return r;
+  };
+  HostGame.prototype.localTarbeg = function (seen) { return this.tarbeg(this.localSeat, seen); };
+  // computer players press too, after a human-like reaction time (they never press by mistake)
+  HostGame.prototype._botTarbeg = function () {
+    var self = this, st = this.st, E = this.E;
+    if (!E.tarbeg || st.rule !== 'tarbeg' || st.phase !== 'play') return;
+    var base = this._animDelay(), lv = this.level, now = Date.now();
+    this.seats.forEach(function (s, i) {
+      if (s.kind !== 'bot' || (st.ban[i] || 0) > now || !E.tarbegValue(st, i)) return;
+      var react = lv === 'easy' ? 2600 + Math.random() * 3000 : lv === 'hard' ? 1000 + Math.random() * 1200 : 1700 + Math.random() * 2000;
+      self.timers.push(setTimeout(function () { if (E.tarbegValue(self.st, i)) self.tarbeg(i); }, base + react));
+    });
+  };
+
   HostGame.prototype.onRemote = function (seat, msg) {
     if (!msg) return;
     if (msg.t === 'move') this.play(seat, msg.mv);
+    else if (msg.t === 'tarbeg') this.tarbeg(seat, +msg.seq);
     else if (msg.t === 'emoji' && typeof msg.e === 'string' && msg.e.length <= 8) this.emoji(seat, msg.e);
     else if (msg.t === 'gift') this.gift(seat, +msg.to, msg.g);
     else if (msg.t === 'music') this.music(seat, msg.id);
@@ -206,7 +238,7 @@
     var self = this;
     this.name = name;
     this.variant = variant === 'm50' ? 'm50' : 'classic';
-    this.mode = 2; this.target = 11;
+    this.mode = 2; this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
     this.fixedCode = fixedCode || null;
@@ -298,14 +330,15 @@
     this.mode = mode; this._broadcast();
   };
   HostRoom.prototype.setTarget = function (tg) { if (!this.game) { this.target = tg; this._broadcast(); } };
+  HostRoom.prototype.setRule = function (r) { if (!this.game && this.variant === 'm50') { this.rule = r === 'tarbeg' ? 'tarbeg' : 'base'; this._broadcast(); } };
 
   HostRoom.prototype._broadcast = function () {
     var self = this, seats = this.seatList();
     var pub = seats.map(function (s) { return { kind: s.kind, name: s.name }; });
-    this.emit('lobby', { variant: this.variant, mode: this.mode, target: this.target, seats: pub, mySeat: 0, isHost: true, code: this.code });
+    this.emit('lobby', { variant: this.variant, mode: this.mode, target: this.target, rule: this.rule, seats: pub, mySeat: 0, isHost: true, code: this.code });
     seats.forEach(function (s, i) {
       if (s.member && !s.member.local && s.member.conn.open) {
-        s.member.conn.send({ t: 'lobby', variant: self.variant, mode: self.mode, target: self.target, seats: pub, mySeat: i, code: self.code });
+        s.member.conn.send({ t: 'lobby', variant: self.variant, mode: self.mode, target: self.target, rule: self.rule, seats: pub, mySeat: i, code: self.code });
       }
     });
   };
@@ -322,7 +355,7 @@
       return { name: t('bot') + ' ' + botN, kind: 'bot' };
     });
     seats.forEach(function (s, i) { if (s.member) s.member.seat = i; });
-    this.game = new HostGame({ mode: this.mode, target: this.target, seats: gseats, online: true, level: level,
+    this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
       engine: this.variant === 'm50' ? window.M50 : undefined });
     return this.game;
   };
@@ -370,7 +403,8 @@
     }, 3000);
   }
   GuestGame.prototype.localPlay = function (mv) { if (this.conn && this.conn.open) this.conn.send({ t: 'move', mv: mv }); };
-  GuestGame.prototype.localEmoji = function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };
+  GuestGame.prototype.localTarbeg = function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
+  GuestGame.prototype.localEmoji =function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };
   GuestGame.prototype.localGift = function (to, g) { if (this.conn && this.conn.open) this.conn.send({ t: 'gift', to: to, g: g }); };
   GuestGame.prototype.localMusic = function (id) { if (this.conn && this.conn.open) this.conn.send({ t: 'music', id: id }); };
   GuestGame.prototype.next = function () { /* host drives round flow */ };

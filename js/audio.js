@@ -63,7 +63,7 @@
   }
 
   /* ---------- recorded samples (decoded once, played through the effects volume) ---------- */
-  var SAMPLES = { chkobba: 'assets/sfx/chkobba.mp3', haya: 'assets/sfx/haya.mp3', laugh: 'assets/sfx/laugh.mp3',
+  var SAMPLES = { chkobba: 'assets/sfx/chkobba.mp3', haya: 'assets/sfx/haya.mp3', laugh: 'assets/sfx/laugh.mp3', slap: 'assets/sfx/slap.mp3',
     // menu / shop sounds
     click: 'assets/sfx/ui-click.mp3', open: 'assets/sfx/ui-open.mp3', swap: 'assets/sfx/ui-switch.mp3', coin: 'assets/sfx/ui-coin.mp3',
     equip: 'assets/sfx/ui-equip.mp3', unlock: 'assets/sfx/ui-unlock.mp3', reward: 'assets/sfx/ui-reward.mp3' }, buffers = {}, loading = {};
@@ -246,6 +246,8 @@
     },
     // the opponent laughs at a mistake; falls back to the "lose" jingle if the file isn't available
     laugh: function () { if (!playSample('laugh')) Sfx.lose(); },
+    // -50 "Tarbeg": a hand slapping the table
+    slap: function () { if (!playSample('slap')) noise(0.12, 900, 0.7, 0.9); },
     preloadUrl: function (url) { loadUrl(url).catch(function () {}); },
     playUrl: function (url) {
       if (!ctx || !enabled) return;
