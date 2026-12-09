@@ -206,11 +206,13 @@
             '<button class="btn ghost small" id="btnLogout" type="button">' + t('signOut') + '</button></div>'
         : '<div class="acct out"><p>' + t('signInWhy') + '</p>' + googleButton() + '</div>';
     // Inside Discord: a manual "sign in with Discord" button + the login log (Discord has no developer console)
+    // the technical log + sound test are hidden from players; tapping the "Profile" title 5 times shows/hides them
+    var dev = false; try { dev = localStorage.getItem('chkobba.dev') === '1'; } catch (e) { /* ignore */ }
     if (window.IN_DISCORD && window.Cloud && !u) {
       acct = '<div class="acct out"><p>' + t('signInWhy') + '</p><button class="discord-btn" id="btnDiscord" type="button">' + t('signInDiscord') + '</button>' +
-        '<pre class="dbg" id="dbgLog">' + esc((Cloud.debugLog() || []).join('\n') || '—') + '</pre></div>';
+        (dev ? '<pre class="dbg" id="dbgLog">' + esc((Cloud.debugLog() || []).join('\n') || '—') + '</pre>' : '') + '</div>';
     }
-    var html = '<h2 class="outline">' + t('profile') + '</h2>' + acct +
+    var html = '<h2 class="outline" id="profTitle">' + t('profile') + '</h2>' + acct +
       (u ? '' : '<div class="profile-head"><span class="avatar big" id="profAv">' + esc(nm.charAt(0).toUpperCase()) + '</span></div>') +
       '<div class="band slim"><label>' + t('yourName') + '</label><input class="input" id="setName" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<div class="stat-grid">' +
@@ -219,9 +221,9 @@
       '<div><b>' + st.chk + '</b><small>' + t('statChk') + '</small></div>' +
       '<div><b>' + st.stars + '</b><small>' + t('statStars') + '</small></div></div>' +
       // Inside Discord (signed in too): the technical log, to find problems (Discord has no developer console)
-      (window.IN_DISCORD && window.Cloud && u ? '<pre class="dbg" id="dbgLog">' + esc((Cloud.debugLog() || []).join('\n') || '—') + '</pre>' : '') +
+      (dev && window.IN_DISCORD && window.Cloud && u ? '<pre class="dbg" id="dbgLog">' + esc((Cloud.debugLog() || []).join('\n') || '—') + '</pre>' : '') +
       // Inside Discord: sound test — each button plays a sound a different way and keeps that way for the game
-      (window.IN_DISCORD ? '<div class="snd-test"><b>' + t('sndTest') + '</b><div>' +
+      (dev && window.IN_DISCORD ? '<div class="snd-test"><b>' + t('sndTest') + '</b><div>' +
         '<button class="btn small" type="button" data-snd="direct">🔊 1</button>' +
         '<button class="btn small" type="button" data-snd="element">🔊 2</button>' +
         '<button class="btn small" type="button" data-snd="file">🔊 3</button></div><small>' + t('sndTestNote') + '</small></div>' : '') +
@@ -235,6 +237,13 @@
           var av = sh.querySelector('#profAv'); if (av) av.textContent = (S.name || playerName()).charAt(0).toUpperCase();
         };
         wireGoogle(sh);
+        var taps = 0, tapT = 0, ttl = sh.querySelector('#profTitle');
+        if (ttl) ttl.onclick = function () {
+          clearTimeout(tapT); tapT = setTimeout(function () { taps = 0; }, 1500);
+          if (++taps < 5) return;
+          try { localStorage.setItem('chkobba.dev', dev ? '0' : '1'); } catch (e) { /* ignore */ }
+          Modal.close(); setTimeout(openProfile, 250);
+        };
         sh.querySelectorAll('[data-snd]').forEach(function (b) {
           b.classList.toggle('green', b.dataset.snd === Sfx.route());
           b.onclick = function () {
