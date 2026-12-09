@@ -8,11 +8,11 @@
   <!-- fonts are bundled with the game (Discord blocks Google Fonts inside Activities) -->
   <link rel="preload" href="assets/fonts/lalezar-arabic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fonts.css?v=30">
-  <link rel="stylesheet" href="css/style.css?v=30">
-  <link rel="stylesheet" href="css/menu.css?v=30">
-  <link rel="stylesheet" href="css/table.css?v=30">
-  <link rel="stylesheet" href="css/m50.css?v=30">
+  <link rel="stylesheet" href="css/fonts.css?v=31">
+  <link rel="stylesheet" href="css/style.css?v=31">
+  <link rel="stylesheet" href="css/menu.css?v=31">
+  <link rel="stylesheet" href="css/table.css?v=31">
+  <link rel="stylesheet" href="css/m50.css?v=31">
 </head>
 <body>
 <div id="app">
@@ -150,22 +150,26 @@
   <div class="toast" id="toast"></div>
 </div>
 
-<script src="js/config.js?v=30"></script>
-<!-- Libraries from public CDNs (normal web / itch.io). Inside Discord these links are blocked (no inline scripts
-     either); js/config.js has already added them through Discord's proxy. -->
+<script src="js/config.js?v=31"></script>
+<!-- Libraries. Plain tags only: Discord's security policy blocks inline scripts, script-written tags and direct CDN
+     links. Inside Discord the /.proxy/ links work (URL mappings /unpkg and /jsdelivr); on the normal web they fail
+     harmlessly and the CDN links after them load instead. -->
+<script src="/.proxy/unpkg/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="/.proxy/jsdelivr/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/i18n.js?v=30"></script>
-<script src="js/cards.js?v=30"></script>
-<script src="js/audio.js?v=30"></script>
-<script src="js/engine.js?v=30"></script>
-<script src="js/m50-engine.js?v=30"></script>
-<script src="js/social.js?v=30"></script>
-<script src="js/cloud.js?v=30"></script>
-<script src="js/session.js?v=30"></script>
-<script src="js/table-fx.js?v=30"></script>
-<script src="js/game-ui.js?v=30"></script>
-<script src="js/m50-ui.js?v=30"></script>
-<script src="js/app.js?v=30"></script>
+<script src="js/vendor/discord-sdk.js?v=31"></script><!-- Discord Embedded App SDK (login inside the Activity) -->
+<script src="js/i18n.js?v=31"></script>
+<script src="js/cards.js?v=31"></script>
+<script src="js/audio.js?v=31"></script>
+<script src="js/engine.js?v=31"></script>
+<script src="js/m50-engine.js?v=31"></script>
+<script src="js/social.js?v=31"></script>
+<script src="js/cloud.js?v=31"></script>
+<script src="js/session.js?v=31"></script>
+<script src="js/table-fx.js?v=31"></script>
+<script src="js/game-ui.js?v=31"></script>
+<script src="js/m50-ui.js?v=31"></script>
+<script src="js/app.js?v=31"></script>
 </body>
 </html>

@@ -135,7 +135,10 @@
   var Cloud = {
     enabled: false,
     init: function () {
-      if (window.IN_DISCORD) dbg('libs: peer=' + (typeof Peer !== 'undefined') + ' supabase=' + !!window.supabase + ' sdk=' + !!window.DiscordSDK);
+      if (window.IN_DISCORD) {
+        dbg('v' + (window.CHKOBBA_VER || '?') + ' libs: peer=' + (typeof Peer !== 'undefined') + ' supabase=' + !!window.supabase + ' sdk=' + !!window.DiscordSDK);
+        (window.__libErr || []).forEach(function (u) { if (!/^https:/.test(u)) dbg('load failed: ' + u); }); // CDN links are expected to fail here
+      }
       if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase || !window.supabase.createClient) return;
       Cloud.enabled = true;
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {

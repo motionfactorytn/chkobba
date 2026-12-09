@@ -15,9 +15,11 @@ window.CHKOBBA_CONFIG = {
 window.IN_DISCORD = /\.discordsays\.com$/.test(location.hostname) || /[?&]frame_id=/.test(location.search);
 if (window.IN_DISCORD) {
   window.CHKOBBA_CONFIG.supabaseUrl = location.origin + '/.proxy/supabase';
-  // Discord's security policy blocks inline <script> blocks and direct CDN links, so the libraries are added from
-  // this (allowed) file, through Discord's proxy. They load in order, before the game scripts below.
-  document.write('<script src="/.proxy/unpkg/peerjs@1.5.4/dist/peerjs.min.js"><\/script>' +
-    '<script src="/.proxy/jsdelivr/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>' +
-    '<script src="js/vendor/discord-sdk.js?v=30"><\/script>'); // Discord Embedded App SDK (login inside the Activity)
 }
+window.CHKOBBA_VER = 31; // shown in the Discord login log, to know which version Discord really runs
+// scripts that fail to load are noted for that log (Discord: blocked by its policy, or a URL mapping missing)
+window.__libErr = [];
+window.addEventListener('error', function (e) {
+  var el = e.target;
+  if (el && el.tagName === 'SCRIPT' && el.src) window.__libErr.push(el.src.replace(location.origin, '').split('?')[0].slice(0, 60));
+}, true);
