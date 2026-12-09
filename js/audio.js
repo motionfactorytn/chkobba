@@ -12,11 +12,11 @@
       ctx = new AC();
       master = ctx.createGain();
       master.gain.value = 0.62 * sfxVol;
-      master.connect(ctx.destination);
       musicBus = ctx.createGain();
       musicBus.gain.value = 0;
-      musicBus.connect(ctx.destination);
+      connectOut();
     }
+    if (route === 'element' && outEl && outEl.paused) { var pe = outEl.play(); if (pe && pe.catch) pe.catch(function () {}); }
     if (ctx.state !== 'running' && ctx.resume) {
       var p = ctx.resume();
       if (p && p.then) p.then(audioLog, function (e) { alog('audio resume failed: ' + (e && e.name)); });
@@ -26,11 +26,35 @@
     return ctx;
   }
 
+  /* Output route. 'direct' = the normal speakers output. 'element' = the same sound sent through an <audio> element,
+     like a video player: Discord on PC played no sound the direct way while its video activities were heard. */
+  var ROUTE_KEY = 'chkobba.audioRoute', route = 'direct', outEl = null, outDest = null;
+  try { route = localStorage.getItem(ROUTE_KEY) === 'element' ? 'element' : 'direct'; } catch (e) { /* ignore */ }
+  function connectOut() {
+    try { master.disconnect(); musicBus.disconnect(); } catch (e) { /* ignore */ }
+    var target = ctx.destination;
+    if (route === 'element' && ctx.createMediaStreamDestination) {
+      if (!outDest) {
+        outDest = ctx.createMediaStreamDestination();
+        outEl = new Audio(); outEl.autoplay = true; outEl.srcObject = outDest.stream;
+      }
+      target = outDest;
+      var p = outEl.play(); if (p && p.catch) p.catch(function (e) { alog('route play failed: ' + (e && e.name)); });
+    } else if (outEl) outEl.pause();
+    master.connect(target); musicBus.connect(target);
+  }
+  function setRoute(r) {
+    route = r === 'element' ? 'element' : 'direct';
+    try { localStorage.setItem(ROUTE_KEY, route); } catch (e) { /* ignore */ }
+    if (ctx) connectOut();
+    lastAudio = ''; audioLog();
+  }
+
   // Discord diagnostics: the sound state is written once per change in the profile log
   var lastAudio = '';
   function alog(m) { if (window.chkLog) window.chkLog(m); }
   function audioLog() {
-    var s = 'audio ' + (ctx ? ctx.state : 'none') + ' ' + (ctx ? ctx.sampleRate : '') + 'Hz sfx=' + (enabled ? 'on' : 'off') + ' files=' + Object.keys(buffers).length;
+    var s = 'audio ' + (ctx ? ctx.state : 'none') + ' ' + (ctx ? ctx.sampleRate : '') + 'Hz ' + route + ' sfx=' + (enabled ? 'on' : 'off') + ' files=' + Object.keys(buffers).length;
     if (s !== lastAudio) { lastAudio = s; alog(s); }
   }
 
@@ -219,6 +243,17 @@
 
   var Sfx = {
     unlock: ensure,
+    // sound test (Discord profile): choose an output route and play a test sound through it
+    route: function () { return route; },
+    testRoute: function (r) {
+      ensure(); setRoute(r);
+      setTimeout(function () { [523, 659, 784].forEach(function (f, i) { tone(f, 0.25, 'triangle', 0.25, i * 0.15); }); }, 120);
+    },
+    // a plain <audio> file test (the match songs play this way)
+    testFile: function () {
+      var a = new Audio('assets/sfx/ui-reward.mp3'); a.volume = 0.9;
+      var p = a.play(); if (p && p.catch) p.catch(function (e) { alog('file test blocked: ' + (e && e.name)); });
+    },
     setEnabled: function (v) { enabled = !!v; Music.sync(); },
     isEnabled: function () { return enabled; },
     setVolume: function (v) { sfxVol = Math.max(0, Math.min(1, v)); if (master) master.gain.setTargetAtTime(0.62 * sfxVol, ctx.currentTime, 0.03); },

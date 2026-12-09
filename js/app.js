@@ -218,6 +218,13 @@
       '<div><b>' + st.wins + '</b><small>' + t('statWins') + '</small></div>' +
       '<div><b>' + st.chk + '</b><small>' + t('statChk') + '</small></div>' +
       '<div><b>' + st.stars + '</b><small>' + t('statStars') + '</small></div></div>' +
+      // Inside Discord (signed in too): the technical log, to find problems (Discord has no developer console)
+      (window.IN_DISCORD && window.Cloud && u ? '<pre class="dbg" id="dbgLog">' + esc((Cloud.debugLog() || []).join('\n') || '—') + '</pre>' : '') +
+      // Inside Discord: sound test — each button plays a sound a different way and keeps that way for the game
+      (window.IN_DISCORD ? '<div class="snd-test"><b>' + t('sndTest') + '</b><div>' +
+        '<button class="btn small" type="button" data-snd="direct">🔊 1</button>' +
+        '<button class="btn small" type="button" data-snd="element">🔊 2</button>' +
+        '<button class="btn small" type="button" data-snd="file">🔊 3</button></div><small>' + t('sndTestNote') + '</small></div>' : '') +
       '<div class="sheet-actions"><button class="btn lime" data-close>' + t('close') + '</button></div>';
     Modal.open(html, {
       profile: true,
@@ -228,6 +235,15 @@
           var av = sh.querySelector('#profAv'); if (av) av.textContent = (S.name || playerName()).charAt(0).toUpperCase();
         };
         wireGoogle(sh);
+        sh.querySelectorAll('[data-snd]').forEach(function (b) {
+          b.classList.toggle('green', b.dataset.snd === Sfx.route());
+          b.onclick = function () {
+            var m = b.dataset.snd;
+            if (m === 'file') Sfx.testFile();
+            else { Sfx.testRoute(m); sh.querySelectorAll('[data-snd]').forEach(function (x) { x.classList.toggle('green', x.dataset.snd === m); }); }
+            setTimeout(function () { var l = sh.querySelector('#dbgLog'); if (l) l.textContent = Cloud.debugLog().join('\n'); }, 600);
+          };
+        });
         var db = sh.querySelector('#btnDiscord');
         if (db) db.onclick = function () {
           Sfx.click(); db.disabled = true;

@@ -753,3 +753,8 @@ img { -webkit-user-drag: none; user-select: none; }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: #ffc93a rgba(0, 0, 0, .22); }
 }
+
+/* Discord: sound test in the profile */
+.snd-test { margin: 10px 0 4px; padding: 10px; border-radius: 12px; background: rgba(0, 0, 0, .18); text-align: center; }
+.snd-test > div { display: flex; gap: 8px; justify-content: center; margin: 8px 0 6px; }
+.snd-test small { display: block; opacity: .85; font-size: 12px; line-height: 1.4; }

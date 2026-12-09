@@ -16,7 +16,7 @@ window.IN_DISCORD = /\.discordsays\.com$/.test(location.hostname) || /[?&]frame_
 if (window.IN_DISCORD) {
   window.CHKOBBA_CONFIG.supabaseUrl = location.origin + '/.proxy/supabase';
 }
-window.CHKOBBA_VER = 32; // shown in the Discord login log, to know which version Discord really runs
+window.CHKOBBA_VER = 34; // shown in the Discord login log, to know which version Discord really runs
 // scripts that fail to load are noted for that log (Discord: blocked by its policy, or a URL mapping missing)
 window.__libErr = [];
 window.addEventListener('error', function (e) {
