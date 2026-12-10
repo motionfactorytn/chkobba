@@ -49,7 +49,11 @@
       sh.innerHTML = (o.dismissible === false ? '' : '<button class="icon-btn sheet-close" data-close type="button">' + ICONS.close + '</button>') + html;
       if (!o.result && !$('modal').classList.contains('open')) Sfx.open(); // swoosh when a panel opens (results have their own jingle)
       $('modal').classList.add('open');
-      sh.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { Sfx.click(); Modal.close(); }; });
+      // any "close" button in the panel, also the ones added later (e.g. after opening the daily gift), closes it
+      sh.onclick = function (e) {
+        var b = e.target.closest && e.target.closest('[data-close]');
+        if (b && sh.contains(b)) { Sfx.click(); Modal.close(); }
+      };
       if (o.onMount) o.onMount(sh);
     },
     close: function () {
@@ -306,9 +310,9 @@
   }
 
   /* ---------- mode select ---------- */
-  var chosenMode = 'bot';
+  var chosenMode = 'classic';
   function updateModeDesc() {
-    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : t('md_' + chosenMode);
+    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : t('md_' + chosenMode);
     var ok = $('modeOk'); if (ok) ok.disabled = chosenMode === 'online';
   }
   function selectMode(m) {
@@ -317,13 +321,14 @@
     updateModeDesc();
   }
   function goMode() {
-    if (chosenMode === 'bot') openSolo();
+    if (chosenMode === 'classic' || chosenMode === 'bot') openSolo();
     else if (chosenMode === 'friends') openFriend();
     else if (chosenMode === 'shop') Social.openShop();
     else if (chosenMode === 'm50') openM50();
+    else if (chosenMode === 'cheat') openCheat();
   }
 
-  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); }
+  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); }
   function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
 
   function openRules() {
@@ -337,6 +342,8 @@
   function cleanup() {
     GameUI.detach();
     M50UI.detach();
+    CheatUI.detach();
+    Social.setRoomSkin(null); // back to my own table (a room may have shown the host's)
     if (solo) { solo.destroy(); solo = null; }
     if (room) { room.close(); room = null; }
     if (guest) { guest.close(); guest = null; }
@@ -347,17 +354,19 @@
   function playerName() { return S.name || (I18n.lang === 'ar' ? 'لاعب' : 'Player'); }
 
   function openSolo() {
-    var html = '<h2>' + t('vsComputer') + '</h2>' +
+    // the Chkobba card: settings, then play against the computer or with friends (like the -50 and Cheat cards)
+    var html = '<h2>' + t('gChkobba') + '</h2><p class="sheet-note">' + t('md_classic') + '</p>' +
       '<div class="field"><label>' + t('mode') + '</label>' + seg('mode', MODE_ITEMS(false), S.mode) + '</div>' +
       '<div class="field"><label>' + t('target') + '</label>' + seg('target', TARGET_ITEMS, S.target) + '</div>' +
       '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
-      '<div class="sheet-actions"><button class="btn green wide" id="btnStartSolo">' + t('start') + '</button></div>';
+      '<div class="sheet-actions"><button class="btn green" id="btnStartSolo">' + t('vsComputer') + '</button><button class="btn" id="btnSoloFriends">' + t('m5Friends') + '</button></div>';
     Modal.open(html, {
       onMount: function (sh) {
         wireSeg(sh, 'mode', function (v) { S.mode = v; save(); });
         wireSeg(sh, 'target', function (v) { S.target = v; save(); });
         wireSeg(sh, 'level', function (v) { S.level = v; save(); });
         sh.querySelector('#btnStartSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startSolo(); };
+        sh.querySelector('#btnSoloFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openFriend(); };
       }
     });
   }
@@ -461,6 +470,78 @@
     }
   }
 
+  /* ---------- CHEAT / bluff (separate mode, always 4 players) ---------- */
+  function openCheat() {
+    var html = '<h2>' + t('cxName') + '</h2><p class="sheet-note">' + t('cxDesc') + '</p>' +
+      '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
+      '<div class="sheet-actions"><button class="btn green" id="cxSolo">' + t('cxSolo') + '</button><button class="btn" id="cxFriends">' + t('m5Friends') + '</button></div>' +
+      '<p class="sheet-note"><a href="#" id="cxHowTo">' + t('howTo') + '</a></p>';
+    Modal.open(html, {
+      onMount: function (sh) {
+        wireSeg(sh, 'level', function (v) { S.level = v; save(); });
+        sh.querySelector('#cxSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startCheatSolo(); };
+        sh.querySelector('#cxFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openCheatFriend(); };
+        sh.querySelector('#cxHowTo').onclick = function (e) {
+          e.preventDefault();
+          Modal.open('<h2>' + t('cxName') + '</h2><div class="rules">' + t('cxRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="cxBack">' + t('ok') + '</button></div>', {
+            wide: true, onMount: function (s2) { s2.querySelector('#cxBack').onclick = openCheat; }
+          });
+        };
+      }
+    });
+  }
+  function startCheatSolo() {
+    cleanup();
+    var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; });
+    var me = window.Cloud && Cloud.user && Cloud.user();
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
+    for (var i = 1; i < 4; i++) seats.push({ name: names[i], kind: 'bot' });
+    solo = new Session.HostGame({ mode: 4, seats: seats, level: S.level, engine: window.Cheat });
+    CheatUI.attach(solo, { canNext: true, onLeave: toMenu });
+    show('game');
+    solo.start();
+  }
+  // friends: a private CHEAT room with a code (friends join with the code as usual; empty seats become computers)
+  function openCheatFriend() {
+    var dcode = window.IN_DISCORD ? discordRoomCode() : null;
+    if (dcode) dcode = dcode.slice(0, 4) + 'C'; // its own room per voice channel, apart from the other modes
+    var html = '<h2>' + t('cxName') + ' · ' + t('m5Friends') + '</h2>' +
+      '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="cxName" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      '<button class="btn green wide" id="cxCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
+      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="cxErr"></div>';
+    Modal.open(html, {
+      onMount: function (sh) {
+        var nameIn = sh.querySelector('#cxName');
+        sh.querySelector('#cxCreate').onclick = function () {
+          Sfx.unlock();
+          var nm = nameIn.value.trim().slice(0, 16);
+          if (!nm) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+          S.name = nm; save(); refreshMenu();
+          if (dcode) { sh.querySelector('#cxErr').innerHTML = '<div class="spinner"></div>' + t('connecting'); createRoom(dcode, function () { joinRoom(dcode, function (k) { sh.querySelector('#cxErr').textContent = t(k); }); }, 'cheat'); }
+          else { Modal.close(); createRoom(null, null, 'cheat'); }
+        };
+        if (!S.name) nameIn.focus();
+      }
+    });
+  }
+  function renderCheatLobby(st, c) {
+    if (st.isHost && room) {
+      c.innerHTML = '<div class="m5-lobby-tag cx-tag">' + t('cxName') + '</div>' +
+        '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
+        (room.canStart() ? '<div class="lobby-wait">' + t('m5BotsFill') + '</div>' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
+      c.querySelector('#btnStartOnline').onclick = function () {
+        Sfx.unlock(); Sfx.click();
+        var game = room.startGame(S.level);
+        if (!game) return;
+        CheatUI.attach(game, { canNext: true, onLeave: toMenu });
+        show('game');
+        game.start();
+      };
+    } else {
+      c.innerHTML = '<div class="m5-lobby-tag cx-tag">' + t('cxName') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '</div>';
+    }
+  }
+
   // Discord Activity: everyone in the same voice channel shares Discord's instance_id → same room code.
   function discordRoomCode() {
     var m = /[?&]instance_id=([^&]+)/.exec(location.search);
@@ -546,19 +627,21 @@
     g.on('lobby', function (st) {
       if (Modal.isOpen() && !Modal.isResult()) Modal.close();
       $('lobbyCode').textContent = st.code || code;
+      if (st.skin) Social.setRoomSkin(st.skin); // load the host's table now, not when the first move arrives
       st.isHost = false;
       renderLobby(st);
       show('lobby');
     });
     g.on('view', function (v) {
-      var m50 = v && v.variant === 'm50';
+      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat';
       if (!attached) {
         attached = true;
         if (Modal.isOpen()) Modal.close();
-        if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        if (cheat) { CheatUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        else if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else { GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
       }
-      if (m50) M50UI.push(v); else GameUI.push(v);
+      if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
     });
     g.on('error', function (key) {
       if (guest !== g) return;
@@ -579,16 +662,17 @@
       var letter = s.kind === 'human' ? esc((s.name || '?').charAt(0).toUpperCase()) : s.kind === 'bot' ? '🤖' : '?';
       var sub = s.kind === 'empty' ? t('waiting') : s.kind === 'bot' ? t('bot') : (me ? t('you') : '') + (i === 0 ? (me ? ' · ' : '') + t('host') : '');
       var name = s.kind === 'human' ? esc(s.name) : s.kind === 'bot' ? t('bot') : '—';
-      return '<div class="lobby-seat ' + (st.mode === 4 && st.variant !== 'm50' ? 'team' + (i % 2) : '') + '">' +
+      return '<div class="lobby-seat ' + (st.mode === 4 && st.variant === 'classic' ? 'team' + (i % 2) : '') + '">' +
         '<span class="avatar' + (s.kind === 'empty' ? ' empty' : '') + '">' + letter + '</span>' +
         '<span class="who"><b>' + name + '</b><small>' + sub + '</small></span></div>';
     });
     // show partners side by side in 2v2: seats 0 & 2 on one row, 1 & 3 on the other
-    var order = st.variant === 'm50' ? st.seats.map(function (s, i) { return i; }) : st.mode === 4 ? [0, 2, 1, 3] : [0, 1];
+    var order = st.variant !== 'classic' ? st.seats.map(function (s, i) { return i; }) : st.mode === 4 ? [0, 2, 1, 3] : [0, 1];
     $('lobbySeats').innerHTML = order.map(function (i) { return seats[i]; }).join('');
 
     var c = $('lobbyControls');
     if (st.variant === 'm50') { renderM50Lobby(st, c); return; }
+    if (st.variant === 'cheat') { renderCheatLobby(st, c); return; }
     if (st.isHost && room) {
       c.innerHTML =
         '<div class="field"><label>' + t('mode') + '</label>' + seg('mode', MODE_ITEMS(!room.canSet1v1()), st.mode) + '</div>' +
@@ -663,7 +747,7 @@
       setInterval(checkNotices, 120000);
       Cloud.onChange(function () { setTimeout(checkNotices, 1500); });
     }
-    selectMode('bot');
+    selectMode('classic');
 
     function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }
     tap('tilePlay', function () { selectMode(chosenMode); show('modes'); });

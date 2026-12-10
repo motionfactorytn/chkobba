@@ -161,3 +161,10 @@
 }
 #game.mode-m50 .table-oval.m5-slam { animation: m5Slam .35s ease-out; }
 @keyframes m5Slam { 0% { translate: 0 0; } 25% { translate: 0 5px; } 50% { translate: -3px -2px; } 75% { translate: 2px 1px; } 100% { translate: 0 0; } }
+
+/* three of a kind: the three cards glow before they take */
+.card-ghost.m5-glow > img { animation: m5Glow .5s ease-in-out infinite alternate; border-radius: 8px; }
+@keyframes m5Glow {
+  from { filter: drop-shadow(0 0 4px #ffd257) drop-shadow(0 0 10px rgba(255, 210, 87, .8)); transform: scale(1); }
+  to { filter: drop-shadow(0 0 10px #fff3b0) drop-shadow(0 0 26px rgba(255, 210, 87, 1)); transform: scale(1.06); }
+}

@@ -82,8 +82,7 @@
           Sfx.gift('crown');
           var r = box.getBoundingClientRect();
           burst(r.left + r.width / 2, r.top + r.height / 2, ['🪙', '✨', '⭐'], 14, 110);
-          b.outerHTML = '<button class="btn" data-close>' + t('close') + '</button>';
-          sh.querySelector('[data-close]').onclick = function () { Sfx.click(); Modal.close(); };
+          b.outerHTML = '<button class="btn" data-close>' + t('close') + '</button>'; // closed by the panel itself
           Daily.refresh();
           function show(n) {
             var note = sh.querySelector('#dailyNote'); if (!note) return;
@@ -94,7 +93,7 @@
             // the server picks the amount and makes sure it's only once a day per account
             cloud.earn('daily').then(function (res) { Wallet.set(res.coins); show(res.amount); }, function () { show(0); serverFailed(); });
           } else {
-            var n = 20 + 5 * Math.floor(Math.random() * 5);
+            var n = 5 + Math.floor(Math.random() * 6); // daily gift: 5 to 10 coins (never more than 10)
             setTimeout(function () { Wallet.add(n); show(n); }, 400);
           }
         };
@@ -102,11 +101,12 @@
     });
   }
 
+  // daily tasks across the three games (asked by the game owner): 2 coins each
   var MISSIONS = [
-    { id: 'rounds', goal: 3, reward: 15 },
-    { id: 'chk', goal: 2, reward: 20 },
-    { id: 'gift', goal: 1, reward: 10 },
-    { id: 'win', goal: 1, reward: 30 }
+    { id: 'rounds', goal: 3, reward: 2 },  // Chkobba: play 3 rounds
+    { id: 'm50', goal: 2, reward: 2 },     // Chkobba -50: play 2 rounds
+    { id: 'liar', goal: 1, reward: 2 },    // Cheat: catch a liar
+    { id: 'win', goal: 1, reward: 2 }      // win a match in any of the games
   ];
   var ms = loadJSON('chkobba.missions', null);
   function freshMissions() { if (!ms || ms.date !== today()) ms = { date: today(), prog: {}, claimed: {} }; }
@@ -290,11 +290,14 @@
   function tableById(id) { return TABLES.filter(function (x) { return x.id === id; })[0] || TABLES[0]; }
   // In an online room everyone plays on the host's table with the host's card back (roomSkin);
   // it is only shown, never saved, and is cleared when the player leaves the room.
-  var roomSkin = null;
+  var roomSkin = null, tablePics = {};
   function applyTable() {
     var g = $('game'); if (!g) return;
     var tid = roomSkin ? roomSkin.table : shop.table, bid = roomSkin ? roomSkin.back : shop.back;
     var cur = tableById(tid);
+    // load the picture now: the game screen is hidden until a match starts, so the browser would only fetch it then,
+    // and the plain green colour behind it showed for a moment before the real table appeared
+    if (!tablePics[cur.img]) { tablePics[cur.img] = new Image(); tablePics[cur.img].src = cur.img; }
     TABLES.forEach(function (x) { g.classList.remove('table-' + x.id); });
     g.style.background = 'url(' + cur.img + ') center / cover no-repeat, #0f5a33';
     if (window.Cards && Cards.setBack) Cards.setBack(bid);

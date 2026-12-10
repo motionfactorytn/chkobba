@@ -19,7 +19,7 @@
 
   var session = null, opts = {}, cur = null, queue = [], busy = false, waiting = false, sel = null;
   var seats = {}, deadline = 0, raf = 0, wired = false, emoteCd = false;
-  var WIN_COINS = 10, paidSeq = -1; // coins for the -50 match winner
+  var WIN_COINS = 10, paidSeq = -1, trackedSeq = -1; // coins for the -50 match winner
 
   function active() { return !!session; }
   function relOf(seat) { return (seat - cur.mySeat + cur.n) % cur.n; }
@@ -444,6 +444,55 @@
     return dest;
   }
 
+  /* ---------- three of a kind (special ability) ----------
+     The three cards show face up side by side and glow for a second, then stand on top of the stack they take,
+     gather all its cards, and everything goes back to the player's own exposed pile. */
+  async function triplePrelude(e, v) {
+    var tgtEl = e.from === 'table' ? $('m5Stack') : (seats[relOf(e.from)] || {}).won;
+    var destEl = (seats[relOf(e.seat)] || {}).won;
+    if (!tgtEl || !destEl || document.hidden) return null;
+    var cw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw')) || 80;
+    var w = cw * 1.05, h = w * 1.4, gap = 10;
+    // 1) the three cards come out of the hand and line up, face up, in the middle
+    var x0 = innerWidth / 2 - (3 * w + 2 * gap) / 2, y0 = innerHeight * 0.42 - h / 2;
+    var three = e.cards.map(function (id, i) {
+      var src = e.seat === v.mySeat ? document.querySelector('#myHand [data-cid="' + id + '"]') : null;
+      var from = src ? rectOf(src) : seatOrigin(e.seat);
+      if (src) src.style.visibility = 'hidden';
+      return ghost(id, from, 40 + i);
+    });
+    Sfx.whoosh();
+    await Promise.all(three.map(function (g, i) { return wait(i * 90).then(function () { return glide(g, { left: x0 + i * (w + gap), top: y0, width: w, height: h }, 480); }); }));
+    // 2) they glow for a second
+    three.forEach(function (g) { g.classList.add('m5-glow'); });
+    Sfx.reward();
+    await wait(1000);
+    // 3) they stand on top of the stack to take
+    var tr = rectOf(tgtEl.querySelector('.card:last-of-type') || tgtEl), sw = tr.width || cw * .78, sh = tr.height || sw * 1.4;
+    var top = { left: tr.left + (tr.width - sw) / 2, top: tr.top - sh * .35, width: sw, height: sh };
+    await Promise.all(three.map(function (g, i) { return wait(i * 70).then(function () { return glide(g, { left: top.left + (i - 1) * 12, top: top.top - i * 3, width: sw, height: sh }, 460, (i - 1) * 8); }); }));
+    // 4) the stack's cards are gathered under them, one after the other
+    var bundle = three.slice(), ids = e.took.slice().reverse(), shown = 0;
+    for (var k = 0; k < ids.length; k++) {
+      var el = tgtEl.querySelector('[data-cid="' + ids[k] + '"]');
+      if (el) el.style.visibility = 'hidden';
+      if (shown >= 8 && !el) continue; // a long pile: no need to fly every hidden card
+      var gi = ghost(ids[k], el ? rectOf(el) : tr, 30 - shown);
+      bundle.push(gi); shown++;
+      Sfx.capture();
+      await glide(gi, { left: top.left + (Math.random() * 10 - 5), top: top.top + 6 + shown * 2, width: sw, height: sh }, 240);
+    }
+    tgtEl.querySelectorAll('.card, .m5-cnt').forEach(function (x) { x.style.visibility = 'hidden'; });
+    three.forEach(function (g) { g.classList.remove('m5-glow'); });
+    await wait(200);
+    // 5) everything goes back to the player's own exposed pile
+    var d = rectOf(destEl), dest = { left: d.left, top: d.top, width: d.width || sw * .78, height: d.height || sh * .78 };
+    await Promise.all(bundle.map(function (g, i) { return wait(i * 35).then(function () { return glide(g, dest, 520); }); }));
+    Sfx.capture();
+    setTimeout(function () { bundle.forEach(function (g) { g.remove(); }); }, 60);
+    return dest;
+  }
+
   /* ---------- views ---------- */
   function push(v) { if (v && v.variant === 'm50') { queue.push(v); if (!busy) pump(); } }
   async function pump() {
@@ -468,6 +517,8 @@
     var first = !cur || cur.n !== v.n || cur.mySeat !== v.mySeat;
     var take = ev.filter(function (e) { return e.type === 'take'; })[0], landed = null;
     if (!first && take) landed = await takePrelude(take, v);
+    var tri = ev.filter(function (e) { return e.type === 'triple'; })[0], triAt = null;
+    if (!first && tri && active()) triAt = await triplePrelude(tri, v);
     // base rule: the table's cards of the victim's new top value go onto the victim's pile
     var feeds = ev.filter(function (e) { return e.type === 'feed'; }), fedAt = [];
     for (var fi = 0; fi < feeds.length && !first && active(); fi++) {
@@ -485,6 +536,7 @@
     if (!active()) return;
     var before = first ? new Map() : snapshot();
     if (landed) [take.card].concat(take.cards).forEach(function (id) { before.set(id, landed); }); // already flew there
+    if (triAt) tri.cards.concat(tri.took).forEach(function (id) { before.set(id, triAt); });
     fedAt.forEach(function (at, k) { if (at) feeds[k].cards.forEach(function (id) { before.set(id, at); }); });
     if (tbAt) tb.parts.forEach(function (p) { p.cards.forEach(function (id) { before.set(id, tbAt); }); });
     // a Tarbeg between turns must not wipe the card the player is choosing
@@ -515,7 +567,7 @@
       if (e.type === 'pair') { banner(t('m5PairDone', { name: who })); Sfx.pop(); setTimeout(function () { floatPts(e.seat, e.cards.reduce(function (a, id) { return a + pts(id); }, 0)); }, 400); }
       if (e.type === 'triple') {
         banner('⚡ ' + t('m5TripleDone', { name: who, from: e.from === 'table' ? t('m5FromTable') : (e.from === v.mySeat ? t('youObj') : v.players[e.from].name) }));
-        Sfx.whoosh(); setTimeout(function () { Sfx.capture(); }, 350); // no chkobba sound in -50 (there is no chkobba here)
+        if (!triAt) { Sfx.whoosh(); setTimeout(function () { Sfx.capture(); }, 350); } // (the animation has its own sounds) no chkobba sound in -50
         setTimeout(function () { floatPts(e.seat, e.cards.concat(e.took).reduce(function (a, id) { return a + pts(id); }, 0)); }, 450);
       }
     });
@@ -539,10 +591,15 @@
 
   /* ---------- results ---------- */
   function nameOf(v, i) { return i === v.mySeat ? t('you') : esc(v.players[i].name); }
+  // small picture in the score lists: account photo (Google / Discord) or the coloured letter
+  function faceOf(v, i) {
+    var p = v.players[i], col = AVATAR_COLORS[i % 4];
+    return '<i class="sc-av" style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' + avatarInner(p).replace('class="m5-photo"', '') + '</i>';
+  }
   function resultTable(v, res) {
     return '<table class="m5-res"><thead><tr><th></th><th>' + t('m5ColCards') + '</th><th>' + t('m5ColPts') + '</th><th>' + t('m5ColPen') + '</th><th>' + t('m5ColRound') + '</th><th>' + t('m5ColTotal') + '</th></tr></thead><tbody>' +
       res.rows.map(function (r, i) {
-        return '<tr class="' + (i === v.mySeat ? 'me' : '') + '"><td>' + nameOf(v, i) + (i === res.starter ? ' <span class="m5-start">▶</span>' : '') + '</td>' +
+        return '<tr class="' + (i === v.mySeat ? 'me' : '') + '"><td>' + faceOf(v, i) + nameOf(v, i) + (i === res.starter ? ' <span class="m5-start">▶</span>' : '') + '</td>' +
           '<td>' + r.cards + (r.cards ? ' <small dir="ltr">(' + r.low + '×5 · ' + r.high + '×10)</small>' : '') + '</td>' +
           '<td>' + r.pts + '</td><td class="' + (r.pen ? 'pen' : '') + '" dir="ltr">' + (r.pen || '—') + '</td>' +
           '<td><b dir="ltr">' + (r.round > 0 ? '+' : '') + r.round + '</b></td><td><b dir="ltr">' + r.total + '</b></td></tr>';
@@ -550,6 +607,7 @@
   }
   function showResult(v) {
     var res = v.roundResult; if (!res) return;
+    if (trackedSeq !== v.seq) { trackedSeq = v.seq; Social.Missions.track('m50'); if (v.phase === 'matchEnd' && v.winners.indexOf(v.mySeat) >= 0) Social.Missions.track('win'); } // daily tasks
     var html, end = v.phase === 'matchEnd';
     if (!end) {
       html = '<h2 class="result-title">' + t('m5RoundOver', { n: res.round }) + '</h2>' + resultTable(v, res) +
@@ -567,7 +625,7 @@
         ' · <b class="m5-wincoins">' + t('m5WinCoins', { n: WIN_COINS }) + '</b></p>' + resultTable(v, res) +
         '<div class="m5-final">' + order.map(function (i, k) {
           var w = v.winners.indexOf(i) >= 0;
-          return '<div class="m5-frow' + (w ? ' win' : '') + (i === v.mySeat ? ' me' : '') + '"><span class="m5-rank">' + (w ? '🏆' : (k + 1)) + '</span><b>' + nameOf(v, i) + '</b><span class="m5-ftotal">' + v.players[i].total + '</span></div>';
+          return '<div class="m5-frow' + (w ? ' win' : '') + (i === v.mySeat ? ' me' : '') + '"><span class="m5-rank">' + (w ? '🏆' : (k + 1)) + '</span>' + faceOf(v, i) + '<b>' + nameOf(v, i) + '</b><span class="m5-ftotal">' + v.players[i].total + '</span></div>';
         }).join('') + '</div>' +
         '<details class="m5-break"><summary>' + t('m5Breakdown') + '</summary><table class="m5-res"><thead><tr><th>' + t('m5ColRoundN') + '</th>' +
           v.players.map(function (p, i) { return '<th>' + nameOf(v, i) + '</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -586,7 +644,7 @@
       }
     }
     Modal.open(html, {
-      wide: true, dismissible: false, result: true, cls: 'score m5-sheet',
+      wide: true, dismissible: false, result: true, cls: 'score m5-sheet sc-m50',
       onMount: function (sh) {
         var n = sh.querySelector('#m5Next'); if (n) n.onclick = function () { Sfx.click(); Modal.close(); session.next(); };
         sh.querySelector('#m5Menu').onclick = function () { Modal.close(); if (opts.onLeave) opts.onLeave(); };
@@ -614,6 +672,7 @@
       wire();
       M50UI.detach();
       if (window.GameUI) GameUI.detach();
+      if (window.CheatUI) CheatUI.detach();
       session = s; opts = o || {}; cur = null; queue = []; busy = false; waiting = false; sel = null;
       $('game').classList.add('mode-m50');
       $('board').querySelectorAll('.seat, .pile, .m5x').forEach(function (e) { e.remove(); });

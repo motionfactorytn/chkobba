@@ -46,7 +46,7 @@
     // so restarting it at 0 made "play again" look frozen
     var prevSeq = this.st ? this.st.seq : 0;
     this.st = this.E.createMatch({
-      mode: this.opts.mode, target: this.opts.target, rule: this.opts.rule,
+      mode: this.opts.mode, target: this.opts.target, rule: this.opts.rule, online: this.online,
       players: this.seats.map(function (s) { return { name: s.name, kind: s.kind === 'bot' ? 'bot' : 'human', uid: s.uid || null, av: s.av || '' }; })
     });
     this.st.seq = prevSeq + 1;
@@ -63,6 +63,7 @@
     var seat = st.turn, humanTurn = st.phase === 'play' && this.seats[seat].kind !== 'bot';
     var kd = this._keepDeadline; this._keepDeadline = undefined; // a "Tarbeg" between turns keeps the running turn clock
     st.deadline = kd !== undefined ? kd : (this.online && humanTurn ? Date.now() + TURN_MS + this._animDelay() : 0);
+    this._cheatWindow(); // CHEAT: sets the LIAR! window end before the views go out
     this.seats.forEach(function (s, i) {
       if (s.kind === 'local') self.emit('view', self._view(i));
       else if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'view', v: self._view(i) });
@@ -71,7 +72,9 @@
     this._botTarbeg();
     if (st.phase !== 'play') return;
     if (this.seats[seat].kind === 'bot') {
-      this.timers.push(setTimeout(function () { self._auto(seat); }, 700 + this._animDelay()));
+      // CHEAT with friends: a computer waits a little before playing, so the others still have time to call LIAR!
+      var liarTime = this.E.closeWindow && st.overlap && st.last ? 2500 + Math.random() * 1500 : 0;
+      this.timers.push(setTimeout(function () { self._auto(seat); }, 700 + this._animDelay() + liarTime));
     } else if (this.online) {
       this.timers.push(setTimeout(function () { self._auto(seat); }, st.deadline - Date.now()));
     }
@@ -80,6 +83,7 @@
   HostGame.prototype._view = function (seat) {
     var v = this.E.viewFor(this.st, seat);
     v.timeLeft = this.st.deadline ? Math.max(0, this.st.deadline - Date.now()) : 0;
+    if (this.st.windowEnd) v.windowLeft = Math.max(0, this.st.windowEnd - Date.now()); // CHEAT: LIAR! window
     // online rooms: everybody sees the host's table and card back
     if (this.online && window.Social && Social.mySkin) v.skin = Social.mySkin();
     if (this.st.phase === 'matchEnd' && this.E.matchTitles) v.titles = this.E.matchTitles(this.st, this.spent);
@@ -94,8 +98,12 @@
       if (e.type === 'penalty') d += 1700;
       if (e.type === 'take') d += 1500 + 380 * (e.cards ? e.cards.length : 1); // -50 mode: fly, absorb one by one, go to the pile
       if (e.type === 'pair' || e.type === 'stack') d += 700;
-      if (e.type === 'triple') d += 1700;
+      if (e.type === 'triple') d += 3700 + 260 * Math.min(10, e.took ? e.took.length : 0); // -50: show, glow 1 s, take, come back
       if (e.type === 'feed') d += 700 + 250 * e.cards.length;
+      if (e.type === 'cplay') d += 650;                        // CHEAT: cards fly to the pile
+      if (e.type === 'decl') d += 2200;                        // CHEAT: the new announcement shows before anyone plays
+      if (e.type === 'four') d += 1600;                        // CHEAT: four cards fly out of the game
+      if (e.type === 'liar') d += 3200 + Math.min(1500, 60 * e.n); // CHEAT: reveal, verdict, the pile flies to the taker
       if (e.type === 'tarbeg') d += 1600 + 200 * e.parts.reduce(function (a, p) { return a + p.cards.length; }, 0);
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
@@ -185,6 +193,8 @@
           else throwAt(+e.from, e.seat, e.type === 'triple' ? .6 : .4);
         }
         if (e.type === 'tarbeg') e.parts.forEach(function (p) { if (p.from !== 'table') throwAt(+p.from, e.seat, .5); });
+        // CHEAT: a computer player that had to take the pile because of a real player
+        if (e.type === 'liar') throwAt(e.taker, e.taker === e.by ? e.seat : e.by, .45);
       }
     });
   };
@@ -204,6 +214,39 @@
     return r;
   };
   HostGame.prototype.localTarbeg = function (seen) { return this.tarbeg(this.localSeat, seen); };
+
+  /* CHEAT mode: after every play a "LIAR!" window opens for the others. The host closes it on time (the play stands)
+     and lets the computer players decide whether to call LIAR!, after a human-like delay inside the window. */
+  HostGame.prototype._cheatWindow = function () {
+    var self = this, st = this.st, E = this.E;
+    if (E.closeWindow && st.overlap && st.phase === 'play' && st.last) { // with friends: LIAR! stays open until the next play
+      st.windowEnd = 0;
+      var seq0 = st.seq;
+      this.seats.forEach(function (s, i) {
+        if (s.kind !== 'bot' || i === st.last.seat || !E.botChallenge(st, i, self.level)) return;
+        self.timers.push(setTimeout(function () { if (self.st.seq === seq0) self.liar(i); }, self._animDelay() + 700 + Math.random() * 1600));
+      });
+      return;
+    }
+    if (!E.closeWindow || st.phase !== 'window' || !st.last) { st.windowEnd = 0; return; }
+    var wait = this._animDelay() + E.WINDOW_MS, seq = st.seq;
+    st.windowEnd = Date.now() + wait;
+    this.timers.push(setTimeout(function () { if (self.st.seq === seq && E.closeWindow(self.st)) self._push(); }, wait));
+    this.seats.forEach(function (s, i) {
+      if (s.kind !== 'bot' || i === st.last.seat || !E.botChallenge(st, i, self.level)) return;
+      var at = self._animDelay() + 700 + Math.random() * (E.WINDOW_MS - 1400);
+      self.timers.push(setTimeout(function () { if (self.st.seq === seq) self.liar(i); }, at));
+    });
+  };
+  // a LIAR! call; seen = the view number the caller was looking at (a late call on an older play is ignored)
+  HostGame.prototype.liar = function (seat, seen) {
+    if (!this.E.challenge) return false;
+    if (typeof seen === 'number' && seen !== this.st.seq) return false;
+    if (!this.E.challenge(this.st, seat)) return false;
+    this._push();
+    return true;
+  };
+  HostGame.prototype.localLiar = function (seen) { return this.liar(this.localSeat, seen); };
   // computer players press too, after a human-like reaction time (they never press by mistake)
   HostGame.prototype._botTarbeg = function () {
     var self = this, st = this.st, E = this.E;
@@ -220,6 +263,7 @@
     if (!msg) return;
     if (msg.t === 'move') this.play(seat, msg.mv);
     else if (msg.t === 'tarbeg') this.tarbeg(seat, +msg.seq);
+    else if (msg.t === 'liar') this.liar(seat, +msg.seq);
     else if (msg.t === 'emoji' && typeof msg.e === 'string' && msg.e.length <= 8) this.emoji(seat, msg.e);
     else if (msg.t === 'gift') this.gift(seat, +msg.to, msg.g);
     else if (msg.t === 'music') this.music(seat, msg.id);
@@ -250,13 +294,15 @@
   }
 
   // fixedCode: a room code chosen in advance (Discord: one room per voice channel); if it is taken we emit 'taken'.
-  // variant: 'classic' (Chkobba) or 'm50' (Chkobba -50: mode = number of players 2..4, empty seats = computer)
+  // variant: 'classic' (Chkobba), 'm50' (Chkobba -50: mode = 2 or 4 players, empty seats = computer)
+  //          or 'cheat' (CHEAT / bluff: always 4 seats, empty seats = computer)
   function HostRoom(name, fixedCode, variant) {
     emitter(this);
     var self = this;
     this.name = name;
-    this.variant = variant === 'm50' ? 'm50' : 'classic';
-    this.mode = 2; this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
+    this.variant = variant === 'm50' || variant === 'cheat' ? variant : 'classic';
+    this.mode = this.variant === 'cheat' ? 4 : 2; // CHEAT rooms: always 4 seats
+    this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
     this.fixedCode = fixedCode || null;
@@ -282,7 +328,7 @@
   HostRoom.prototype._incoming = function (conn) {
     var self = this;
     conn.on('open', function () {
-      var cap = self.variant === 'm50' ? self.mode : (self.mode === 4 ? 4 : 2);
+      var cap = self.variant !== 'classic' ? self.mode : (self.mode === 4 ? 4 : 2);
       if (self.game || self.members.length >= cap) { conn.send({ t: 'full' }); setTimeout(function () { conn.close(); }, 300); return; }
       var m = { id: conn.peer, name: '…', conn: conn, seen: Date.now() };
       self.members.push(m);
@@ -319,7 +365,7 @@
   };
 
   HostRoom.prototype._seatOrder = function () {
-    if (this.variant === 'm50') return [0, 1, 2, 3].slice(0, this.mode);
+    if (this.variant !== 'classic') return [0, 1, 2, 3].slice(0, this.mode); // -50 / CHEAT: seats in join order
     return this.mode === 4 ? [0, 2, 1, 3] : [0, 1];
   };
 
@@ -329,7 +375,7 @@
   };
 
   HostRoom.prototype.seatList = function () {
-    var m50 = this.variant === 'm50';
+    var m50 = this.variant !== 'classic'; // -50 and CHEAT: empty seats are computer players
     var n = m50 ? this.mode : (this.mode === 4 ? 4 : 2), order = this._seatOrder(), seats = [];
     for (var i = 0; i < n; i++) seats.push({ kind: m50 || this.mode === 4 ? 'bot' : 'empty', name: '' });
     this.members.forEach(function (m, idx) {
@@ -343,6 +389,7 @@
 
   HostRoom.prototype.setMode = function (mode) {
     if (this.game) return;
+    if (this.variant === 'cheat') return; // always 4
     if (this.variant === 'm50') { if ((mode === 2 || mode === 4) && mode >= this.members.length) { this.mode = mode; this._broadcast(); } return; }
     if (mode === 2 && !this.canSet1v1()) return;
     this.mode = mode; this._broadcast();
@@ -356,7 +403,8 @@
     this.emit('lobby', { variant: this.variant, mode: this.mode, target: this.target, rule: this.rule, seats: pub, mySeat: 0, isHost: true, code: this.code });
     seats.forEach(function (s, i) {
       if (s.member && !s.member.local && s.member.conn.open) {
-        s.member.conn.send({ t: 'lobby', variant: self.variant, mode: self.mode, target: self.target, rule: self.rule, seats: pub, mySeat: i, code: self.code });
+        s.member.conn.send({ t: 'lobby', variant: self.variant, mode: self.mode, target: self.target, rule: self.rule, seats: pub, mySeat: i, code: self.code,
+          skin: window.Social && Social.mySkin ? Social.mySkin() : null }); // the host's table: ready before the game screen opens
       }
     });
   };
@@ -374,7 +422,7 @@
     });
     seats.forEach(function (s, i) { if (s.member) s.member.seat = i; });
     this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
-      engine: this.variant === 'm50' ? window.M50 : undefined });
+      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : undefined });
     return this.game;
   };
 
@@ -421,7 +469,8 @@
     }, 3000);
   }
   GuestGame.prototype.localPlay = function (mv) { if (this.conn && this.conn.open) this.conn.send({ t: 'move', mv: mv }); };
-  GuestGame.prototype.localTarbeg = function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
+  GuestGame.prototype.localLiar = function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'liar', seq: seen }); };
+  GuestGame.prototype.localTarbeg =function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
   GuestGame.prototype.localEmoji =function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };
   GuestGame.prototype.localGift = function (to, g) { if (this.conn && this.conn.open) this.conn.send({ t: 'gift', to: to, g: g }); };
   GuestGame.prototype.localMusic = function (id) { if (this.conn && this.conn.open) this.conn.send({ t: 'music', id: id }); };

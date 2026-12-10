@@ -649,3 +649,50 @@
 .notice { margin: 8px 0; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14); text-align: start; }
 .notice b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 24px; line-height: 1.2; color: #fff3c4; }
 .notice p { margin: 6px 0 0; white-space: pre-wrap; line-height: 1.5; }
+
+/* ===== result screens: each game in its own colours (like its card in the games list), text kept readable ===== */
+.sheet.score.sc-classic, .sheet.score.sc-m50, .sheet.score.sc-cheat { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+.sheet.score.sc-classic {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='92'%3E%3Cg fill='%23ffffff' fill-opacity='.1' font-size='26' font-family='Arial'%3E%3Ctext x='6' y='30'%3E%E2%99%A0%3C/text%3E%3Ctext x='52' y='30'%3E%E2%99%A5%3C/text%3E%3Ctext x='29' y='77'%3E%E2%99%A6%3C/text%3E%3Ctext x='75' y='77'%3E%E2%99%A3%3C/text%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .22), transparent 60%), linear-gradient(180deg, #4fbf5a, #23803a 55%, #165a28);
+  box-shadow: inset 0 0 0 3px rgba(190, 255, 160, .55), 0 8px 0 #0f3d1b, 0 24px 60px rgba(0, 0, 0, .6);
+}
+.sheet.score.sc-m50 {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='92'%3E%3Cg fill='%23ffffff' fill-opacity='.1' font-size='26' font-family='Arial'%3E%3Ctext x='6' y='30'%3E%E2%99%A0%3C/text%3E%3Ctext x='52' y='30'%3E%E2%99%A5%3C/text%3E%3Ctext x='29' y='77'%3E%E2%99%A6%3C/text%3E%3Ctext x='75' y='77'%3E%E2%99%A3%3C/text%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .22), transparent 60%), linear-gradient(180deg, #6f62e0, #3e34a6 55%, #241d6b);
+  box-shadow: inset 0 0 0 3px rgba(200, 192, 255, .55), 0 8px 0 #17124a, 0 24px 60px rgba(0, 0, 0, .6);
+}
+.sheet.score.sc-cheat {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='92'%3E%3Cg fill='%23ffffff' fill-opacity='.1' font-size='26' font-family='Arial'%3E%3Ctext x='6' y='30'%3E%E2%99%A0%3C/text%3E%3Ctext x='52' y='30'%3E%E2%99%A5%3C/text%3E%3Ctext x='29' y='77'%3E%E2%99%A6%3C/text%3E%3Ctext x='75' y='77'%3E%E2%99%A3%3C/text%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .22), transparent 60%), linear-gradient(180deg, #e05a5a, #a8222f 55%, #6a0f1a);
+  box-shadow: inset 0 0 0 3px rgba(255, 196, 180, .55), 0 8px 0 #3f0710, 0 24px 60px rgba(0, 0, 0, .6);
+}
+/* darker panels under the text */
+.sheet.score.sc-m50 .m5-frow, .sheet.score.sc-cheat .m5-frow { background: rgba(0, 0, 0, .3); }
+.sheet.score.sc-m50 .m5-res, .sheet.score.sc-m50 .m5-break { background: rgba(0, 0, 0, .28); border-radius: 12px; }
+.sheet.score.sc-m50 .sheet-note, .sheet.score.sc-cheat .sheet-note, .sheet.score.sc-classic .sheet-note {
+  display: table; margin-left: auto; margin-right: auto; padding: 3px 12px; border-radius: 99px; background: rgba(0, 0, 0, .28); color: #fff; opacity: 1;
+}
+.sheet.score.sc-classic .sc-row { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .25)); }
+.sheet.score.sc-cheat .cx-ptitle { background: rgba(0, 0, 0, .45); }
+.sheet.score.sc-cheat .cx-spot.p4 { background: rgba(0, 0, 0, .35); }
+.sheet.score .btn.ghost { background: rgba(0, 0, 0, .3); }
+
+/* classic results on green: a dark base under each player's bar keeps the numbers easy to read */
+.sheet.score.sc-classic .sc-side { background-color: rgba(0, 0, 0, .38); }
+
+
+/* result icons: the barmila fan picture shares the class name 'fan' with the main-menu card fan (260px wide box,
+   negative margin, rectangular shadow) — undo that here and shade only the cards themselves */
+.ic-art img.fan { width: auto; margin: 0; box-shadow: none; border-radius: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); animation: none; }
+.ic-art img.stack { box-shadow: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+
+
+/* players' pictures in the score lists (account photo or coloured letter) */
+.sc-av { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; overflow: hidden; vertical-align: middle;
+  margin-inline-end: 6px; color: #3a2400; font-style: normal; font-weight: 900; font-size: 14px; text-shadow: none;
+  box-shadow: 0 0 0 2px #fff, 0 2px 4px rgba(0, 0, 0, .4); }
+.sc-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sc-faces { display: inline-flex; gap: 4px; }
+.sc-faces .sc-av { margin: 0; }
+.sc-head .me, .sc-head .op { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.sheet.score .sc-head { margin-bottom: 2px; }
+.m5-res td .sc-av { width: 24px; height: 24px; font-size: 12px; }
+.m5-frow .sc-av { width: 32px; height: 32px; }

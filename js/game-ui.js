@@ -566,8 +566,17 @@
         '<div class="sc-ic"><div class="ic-art">' + ART[key] + '</div><span class="ic-lbl">' + label + '</span></div>' +
         side(op, 'op', res.points[op][key], d(op)) + '</div>';
     }
+    // every team's players: account photo (Google / Discord) or the coloured letter
+    function faces(team) {
+      return '<span class="sc-faces">' + v.players.map(function (p, i) {
+        if (Engine.teamOf(i) !== team) return '';
+        var col = AVATAR_COLORS[i % 4];
+        var inner = p.av && /^(https:\/\/|\/\.proxy\/)/.test(p.av) ? '<img alt="" referrerpolicy="no-referrer" src="' + esc(p.av) + '">' : esc((p.name || '?').trim().charAt(0).toUpperCase());
+        return '<i class="sc-av" title="' + esc(p.name) + '" style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' + inner + '</i>';
+      }).join('') + '</span>';
+    }
     return '<div class="score-board">' +
-      '<div class="sc-head"><span class="me">' + esc(nameUs) + '</span><span></span><span class="op">' + esc(nameThem) + '</span></div>' +
+      '<div class="sc-head"><span class="me">' + faces(me) + esc(nameUs) + '</span><span></span><span class="op">' + faces(op) + esc(nameThem) + '</span></div>' +
       row('haya', t('hayaShort'), function (i) { return T[i].haya ? '7♦' : ''; }, 0) +
       row('bermila', t('bermila'), function (i) { return T[i].sevens + '×7 · ' + T[i].sixes + '×6'; }, 1) +
       row('dinari', t('dinari'), function (i) { return T[i].dinari + ' ♦'; }, 2) +
@@ -584,7 +593,7 @@
     var html = '<h2>' + t('roundOver') + '</h2>' + scoreTable(v) +
       '<div class="sheet-actions">' + (opts.canNext ? '<button class="btn green" id="btnNext">' + t('next') + '</button>' : '<div class="lobby-wait">' + t('waitHost') + '</div>') + '</div>';
     Modal.open(html, {
-      wide: true, dismissible: false, result: true, cls: 'score',
+      wide: true, dismissible: false, result: true, cls: 'score sc-classic',
       onMount: function (sh) {
         var b = sh.querySelector('#btnNext');
         if (b) b.onclick = function () { Sfx.click(); Modal.close(); session.next(); };
@@ -680,7 +689,7 @@
       '<button class="btn ghost" id="btnMenu">' + t('menu') + '</button></div>' +
       (opts.canNext ? '' : '<div class="lobby-wait">' + t('waitHost') + '</div>');
     Modal.open(html, {
-      wide: true, dismissible: false, result: true, cls: 'score',
+      wide: true, dismissible: false, result: true, cls: 'score sc-classic',
       onMount: function (sh) {
         var a = sh.querySelector('#btnAgain');
         if (a) a.onclick = function () { Sfx.click(); Modal.close(); session.next(); };

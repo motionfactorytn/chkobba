@@ -13,7 +13,8 @@
    - A card with the same value as the top of the player's OWN pile may also be put on top of it (optional;
      if a capture is forced, the player chooses between that capture and their own pile).
    - Two cards of the same value in hand: instead of playing a card, the player may lay both on their pile.
-   - Three cards of the same value in hand: instead of playing, the player may lay the three on their pile
+   - Three cards of the same value in hand (optional — the player may also just play one card, or lay two of them):
+     instead of playing, the player may lay the three on their pile
      AND take either one opponent's whole pile or all the table cards (special ability).
    - A round ends when every card has been played. Cards left on the table count for nobody.
    - Scoring per round: values 1..7 = 5 points each, 8/9/10 = 10 points each, on the player's exposed pile.
@@ -201,7 +202,7 @@
     });
     var g = groups(p.hand);
     Object.keys(g).forEach(function (r) {
-      if (g[r].length === 2) out.push({ type: 'pair', rank: +r });
+      if (g[r].length >= 2) out.push({ type: 'pair', rank: +r }); // with three, laying just two is allowed too
       if (g[r].length >= 3) {
         out.push({ type: 'triple', rank: +r, target: 'table' });
         st.players.forEach(function (q, i) { if (i !== seat) out.push({ type: 'triple', rank: +r, target: i }); });
@@ -228,7 +229,7 @@
       return { type: 'play', card: c.id, target: t };
     }
     var g = groups(p.hand), r = mv.rank | 0, have = (g[r] || []).length;
-    if (mv.type === 'pair' && have === 2) return { type: 'pair', rank: r };
+    if (mv.type === 'pair' && have >= 2) return { type: 'pair', rank: r }; // three of a kind: the special ability is optional
     if (mv.type === 'triple' && have >= 3) {
       var tt = mv.target === 'table' ? 'table' : +mv.target;
       if (tt !== 'table' && !(tt >= 0 && tt < st.n && tt !== seat)) return null;
@@ -432,7 +433,7 @@
     specialsInView: function (v) {
       var g = {}; v.hand.forEach(function (id) { var r = rankOf(id); g[r] = (g[r] || 0) + 1; });
       var pairs = [], triples = [];
-      Object.keys(g).forEach(function (r) { if (g[r] === 2) pairs.push(+r); if (g[r] >= 3) triples.push(+r); });
+      Object.keys(g).forEach(function (r) { if (g[r] >= 2) pairs.push(+r); if (g[r] >= 3) triples.push(+r); });
       return { pairs: pairs, triples: triples };
     },
     _card: card
