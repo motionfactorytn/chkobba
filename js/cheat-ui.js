@@ -207,7 +207,7 @@
   function onLiar(e) {
     e.preventDefault(); e.stopPropagation();
     if (!canLiar() || e.button > 0) return;
-    liarSent = cur.seq; Sfx.unlock(); Sfx.slap();
+    liarSent = cur.seq; Sfx.unlock(); // the «تكذب» sound plays for everybody when the call arrives
     $('cxLiar').style.display = 'none';
     if (session.localLiar) session.localLiar(cur.seq);
   }
@@ -234,8 +234,9 @@
   }
   function showGift(from, to, g) {
     if (!cur || !Social.GIFTS[g]) return;
-    var gives = Social.GIFTS[g].gives, mine = to === cur.mySeat, sender = cur.players[from] ? cur.players[from].name : '';
-    Social.fly(g, plateRect(from), plateRect(to), function () {
+    var gives = Social.GIFTS[g].gives, mine = to === cur.mySeat, sender = from < 0 ? t('spectator') : (cur.players[from] ? cur.players[from].name : '');
+    // from = -1: a spectator's gift, it leaves from the eye (top left), which lights up
+    Social.fly(g, from < 0 ? Spect.eyeRect() : plateRect(from), plateRect(to), function () {
       stickGift(to, g);
       if (gives && mine) {
         if (Social.isCloud()) setTimeout(function () { Cloud.refresh(); }, 1500); else Social.Wallet.add(gives);
@@ -321,7 +322,7 @@
   async function liarShow(e) {
     var to = pileRect();
     word(t('cxLiar'), 'cx-word');
-    Sfx.slap();
+    Sfx.cxLiar();
     if (!to || document.hidden) return;
     await wait(650);
     var w = to.width * 1.15, gap = 8, total = e.cards.length * w + (e.cards.length - 1) * gap, x0 = innerWidth / 2 - total / 2, y = to.top - to.height * .15;
@@ -333,7 +334,7 @@
     await Promise.all(faces.map(function (g, i) { return wait(i * 90).then(function () { Sfx.deal(i); return glide(g, { left: x0 + i * (w + gap), top: y, width: w, height: w * 1.4 }, 380); }); }));
     faces.forEach(function (g, i) { if (rk(e.cards[i]) !== e.decl) g.classList.add('cx-bad'); else g.classList.add('cx-good'); });
     stamp(e.truth ? t('cxTruthful') : t('cxCaught'), e.truth ? 'good' : 'bad');
-    if (e.truth) Sfx.reward(); else Sfx.laugh();
+    if (e.truth) Sfx.cxTruth(); else Sfx.cxCaught();
     await wait(1500);
     var dest = seatOrigin(e.taker) || to, backs = [];
     for (var k = 0; k < Math.min(6, Math.max(0, e.n - e.cards.length)); k++) backs.push(ghost(Cards.back, { left: to.left + k * 2, top: to.top - k * 2, width: to.width, height: to.height }, 20 + k));
@@ -487,6 +488,7 @@
       if (opts.views !== false) s.on('view', push);
       s.on('emoji', showEmoji);
       s.on('gift', showGift);
+      s.on('spec', Spect.setCount); // number of spectators (the eye)
       s.on('toast', function (k, vars) { if (window.App) App.toast(t(k, vars)); });
       Music.match(true);
     },

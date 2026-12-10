@@ -331,9 +331,30 @@
   function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); }
   function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
 
-  function openRules() {
-    Modal.open('<h2>' + t('howTo') + '</h2><div class="rules">' + t('rulesHtml') + '</div>' +
-      '<div class="sheet-actions"><button class="btn green" data-close>' + t('close') + '</button></div>', { wide: true });
+  // How to play: one tab per game (with its card picture), each game explained on its own, and the credits footer
+  var RULE_TABS = [
+    { id: 'classic', img: 'assets/ui/tile-chkobba.png', name: 'gChkobba', html: 'rulesHtml' },
+    { id: 'm50', img: 'assets/ui/tile-m50.png', name: 'm5Name', html: 'm5RulesHtml' },
+    { id: 'cheat', img: 'assets/ui/tile-cheat.png', name: 'cxName', html: 'cxRulesHtml' }
+  ];
+  var DISCORD_INVITE = 'https://discord.gg/WxdVM9mt6w';
+  var DISCORD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
+  function openRules(tab) {
+    var cur = RULE_TABS.filter(function (x) { return x.id === tab; })[0] || RULE_TABS[0];
+    Modal.open('<h2>' + t('howTo') + '</h2>' +
+      '<div class="rule-tabs">' + RULE_TABS.map(function (x) {
+        return '<button type="button" class="rule-tab' + (x === cur ? ' on' : '') + '" data-rt="' + x.id + '"><img alt="" src="' + x.img + '"><span>' + t(x.name) + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="rules rule-body" data-game="' + cur.id + '"><h3 class="rule-title">' + t(cur.name) + '</h3>' + t(cur.html) + '</div>' +
+      '<div class="rule-credits"><div class="rc-by">' + t('madeBy') + ' <b>Motion Factory</b></div>' +
+      '<button type="button" class="rc-discord" id="btnDiscordInvite">' + DISCORD_SVG + '<span>' + t('joinDiscord') + '</span></button></div>' +
+      '<div class="sheet-actions"><button class="btn green" data-close>' + t('close') + '</button></div>', {
+      wide: true, cls: 'rules-sheet',
+      onMount: function (sh) {
+        sh.querySelectorAll('[data-rt]').forEach(function (b) { b.onclick = function () { Sfx.click(); openRules(b.dataset.rt); }; });
+        sh.querySelector('#btnDiscordInvite').onclick = function () { Sfx.click(); if (window.Cloud && Cloud.openExternal) Cloud.openExternal(DISCORD_INVITE); else window.open(DISCORD_INVITE, '_blank', 'noopener'); };
+      }
+    });
   }
 
   /* ---------- sessions ---------- */
@@ -343,6 +364,7 @@
     GameUI.detach();
     M50UI.detach();
     CheatUI.detach();
+    Spect.stop(); Spect.reset(); // not watching any more, no eye
     Social.setRoomSkin(null); // back to my own table (a room may have shown the host's)
     if (solo) { solo.destroy(); solo = null; }
     if (room) { room.close(); room = null; }
@@ -624,6 +646,37 @@
     cleanup();
     var g = guest = new Session.GuestGame(code, playerName());
     var attached = false;
+    /* spectators: the room is full or already playing — watch the match through a chosen player's eyes */
+    var spect = { on: false, list: [], seat: -1, reattach: false };
+    function waitSheet(key) {
+      Modal.open('<h2>👁 ' + t('spectate') + '</h2><div class="lobby-wait"><div class="spinner"></div>' + t(key) + '</div>' +
+        '<div class="sheet-actions"><button class="btn ghost" id="btnNoWatch">' + t('menu') + '</button></div>', {
+        dismissible: false, onMount: function (sh) { sh.querySelector('#btnNoWatch').onclick = function () { Sfx.click(); toMenu(); }; }
+      });
+    }
+    function choosePlayer() {
+      Spect.pick(t('specWho'), spect.list, function (seat) { spect.seat = seat; spect.on = true; spect.reattach = true; g.spectate(seat); });
+    }
+    function giftAnyone() {
+      Spect.pick(t('specGiftWho'), spect.list.map(function (p) { return { seat: p.seat, name: p.name, av: p.av, human: true }; }), function (seat) {
+        var p = spect.list.filter(function (x) { return x.seat === seat; })[0] || {};
+        Social.openGiftPicker(p.name || '', function (gift) { g.localGift(seat, gift); }, null);
+      });
+    }
+    g.on('canWatch', function () {
+      if (guest !== g) return;
+      show('menu');
+      Modal.open('<h2>' + t('specFullTitle') + '</h2><p class="sheet-note">' + t('specFullNote') + '</p>' +
+        '<div class="sheet-actions"><button class="btn green" id="btnWatch">👁 ' + t('spectate') + '</button><button class="btn ghost" id="btnNoWatch">' + t('menu') + '</button></div>', {
+        dismissible: false,
+        onMount: function (sh) {
+          sh.querySelector('#btnWatch').onclick = function () { Sfx.unlock(); Sfx.click(); g.watchMatch(); waitSheet('specWaiting'); };
+          sh.querySelector('#btnNoWatch').onclick = function () { Sfx.click(); toMenu(); };
+        }
+      });
+    });
+    g.on('watchWait', function () { if (guest === g) waitSheet('specWaitStart'); });
+    g.on('watchList', function (list) { if (guest !== g) return; spect.list = list; if (!spect.on) choosePlayer(); });
     g.on('lobby', function (st) {
       if (Modal.isOpen() && !Modal.isResult()) Modal.close();
       $('lobbyCode').textContent = st.code || code;
@@ -634,8 +687,11 @@
     });
     g.on('view', function (v) {
       var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat';
+      // a spectator switched player: start the screen again from that player's view
+      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); }
       if (!attached) {
         attached = true;
+        if (spect.on) { var who = spect.list.filter(function (x) { return x.seat === spect.seat; })[0]; Spect.start(who ? who.name : '', choosePlayer, giftAnyone); }
         if (Modal.isOpen()) Modal.close();
         if (cheat) { CheatUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }

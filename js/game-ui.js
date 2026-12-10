@@ -672,7 +672,7 @@
   function showMatchResult(v) {
     var won = v.winner === v.myTeam;
     Social.Stats.add('matches');
-    if (Social.isCloud() && window.Cloud) Cloud.match(won, myMatchChk).catch(function () {}); // account stats + leaderboard
+    if (Social.isCloud() && window.Cloud && !window.SPECTATING) Cloud.match(won, myMatchChk).catch(function () {}); // account stats + leaderboard (not for spectators)
     myMatchChk = 0;
     if (won) {
       setTimeout(function () { earn(20, 'win'); }, 1200);
@@ -821,8 +821,9 @@
 
   function showGift(from, to, g) {
     if (!cur || !Social.GIFTS[g]) return;
-    var gives = Social.GIFTS[g].gives, mine = to === cur.mySeat, sender = cur.players[from] ? cur.players[from].name : '';
-    Social.fly(g, plateRect(from), plateRect(to), function () {
+    var gives = Social.GIFTS[g].gives, mine = to === cur.mySeat, sender = from < 0 ? t('spectator') : (cur.players[from] ? cur.players[from].name : '');
+    // from = -1: a spectator's gift, it leaves from the eye (top left), which lights up
+    Social.fly(g, from < 0 ? Spect.eyeRect() : plateRect(from), plateRect(to), function () {
       stickGift(to, g);
       // A gift box puts coins straight into the receiver's own wallet (each device credits only itself).
       if (gives && mine) {
@@ -887,6 +888,7 @@
       Music.match(true); // match music: a random song instead of the menu loop
       s.on('emoji', showEmoji);
       s.on('gift', showGift);
+      s.on('spec', Spect.setCount); // number of spectators (the eye)
       // decode emote sounds ahead so they start with the animation
       Social.ANIM.forEach(function (a) { if (a.sound) Sfx.preloadUrl(Social.emoteSound(a)); });
       s.on('music', onMusic);

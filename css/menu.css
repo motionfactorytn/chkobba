@@ -696,3 +696,24 @@
 .sheet.score .sc-head { margin-bottom: 2px; }
 .m5-res td .sc-av { width: 24px; height: 24px; font-size: 12px; }
 .m5-frow .sc-av { width: 32px; height: 32px; }
+
+/* ===== How to play: one tab per game + credits ===== */
+.sheet.rules-sheet { width: min(620px, 100%); }
+.rule-tabs { display: flex; gap: 10px; justify-content: center; margin: 4px 0 14px; }
+.rule-tab { position: relative; flex: 1 1 0; max-width: 150px; padding: 0; border-radius: 14px; overflow: hidden; background: none;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .3); opacity: .6; transform: scale(.94); transition: opacity .15s, transform .15s; }
+.rule-tab img { display: block; width: 100%; aspect-ratio: 388 / 300; object-fit: cover; object-position: 50% 15%; }
+.rule-tab span { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 4px; background: rgba(0, 0, 0, .5); color: #fff; font-weight: 900; font-size: 14px; text-align: center; }
+.rule-tab.on { opacity: 1; transform: none; box-shadow: 0 0 0 3px #ffd257, 0 0 18px rgba(255, 210, 87, .7), 0 4px 0 rgba(0, 0, 0, .3); }
+.rule-body { padding: 14px 16px; border-radius: 16px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12); max-height: 46vh; overflow: auto; }
+.rule-body[data-game="classic"] { box-shadow: inset 0 0 0 2px rgba(150, 240, 130, .5); }
+.rule-body[data-game="m50"] { box-shadow: inset 0 0 0 2px rgba(190, 180, 255, .6); }
+.rule-body[data-game="cheat"] { box-shadow: inset 0 0 0 2px rgba(255, 170, 160, .6); }
+.rule-title { margin: 0 0 8px; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: #ffd257; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+.rule-credits { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .18); }
+.rc-by { font-size: 14px; opacity: .95; }
+.rc-by b { color: #ffd257; }
+.rc-discord { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 99px; background: #5865f2; color: #fff; font-weight: 900; font-size: 14px;
+  box-shadow: 0 4px 0 #3b44b0, 0 6px 14px rgba(0, 0, 0, .3); }
+.rc-discord:active { transform: translateY(3px); box-shadow: 0 1px 0 #3b44b0; }
+@media (max-width: 480px) { .rule-tab span { font-size: 12px; } .rule-title { font-size: 20px; } }

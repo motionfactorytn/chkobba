@@ -169,6 +169,16 @@
     earn: function (reason) { return rpc('chk_earn', { p_reason: reason }); },
     match: function (won, chk) { return rpc('chk_match', { p_won: !!won, p_chk: chk || 0 }).then(apply); },
     discordSignIn: function () { return discordLogin(false, true); },
+    // open a web link: inside Discord it must go through Discord (it asks the player to confirm); elsewhere a new tab
+    openExternal: function (url) {
+      if (window.IN_DISCORD && window.DiscordSDK) {
+        try { discordSdk = discordSdk || new window.DiscordSDK(cfg.discordClientId); } catch (e) { /* ignore */ }
+        if (discordSdk && discordSdk.commands && discordSdk.commands.openExternalLink) {
+          return discordSdk.commands.openExternalLink({ url: url }).catch(function () { window.open(url, '_blank', 'noopener'); });
+        }
+      }
+      window.open(url, '_blank', 'noopener');
+    },
     // Shop catalogue from the server: prices of every item + the items added from the dashboard (works signed out too).
     catalog: function () {
       if (!sb) return Promise.resolve([]);

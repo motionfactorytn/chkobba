@@ -25,11 +25,13 @@
     set: function (c) { coins = c | 0; saveCoins(); }, // can be negative (table-breaker fines)
     // a fine is always taken, even below zero; the wallet then shows a negative amount
     fine: function (n, reason) {
+      if (window.SPECTATING) return; // watching somebody else's match: their fines are not mine
       coins -= n; saveCoins();
       if (cloud && reason) cloud.spend(reason).then(function (r) { if (r && typeof r.coins === 'number') Wallet.set(r.coins); }, serverFailed);
     },
     // reason = what the server checks ('chkobba', 'win', 'daily', 'mission:x', 'refund_music')
     add: function (n, reason) {
+      if (window.SPECTATING) return; // watching somebody else's match: their rewards are not mine
       coins += n; saveCoins();
       if (cloud && reason) cloud.earn(reason).then(function (r) { Wallet.set(r.coins); }, serverFailed);
     },
@@ -55,7 +57,7 @@
   }
   var Stats = {
     get: function () { return stats; },
-    add: function (k, n) { stats[k] = (stats[k] || 0) + (n || 1); saveStats(); },
+    add: function (k, n) { if (window.SPECTATING) return; stats[k] = (stats[k] || 0) + (n || 1); saveStats(); },
     refresh: saveStats
   };
 
@@ -113,6 +115,7 @@
   freshMissions();
   var Missions = {
     track: function (id, n) {
+      if (window.SPECTATING) return; // spectators don't progress daily tasks with somebody else's match
       freshMissions();
       var m = MISSIONS.filter(function (x) { return x.id === id; })[0];
       if (!m) return;

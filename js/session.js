@@ -38,6 +38,7 @@
     this.E = opts.engine || Engine; // rules engine: classic Chkobba by default, M50 for the -50 mode
     this.level = opts.level || 'normal';
     this.timers = [];
+    this.spectators = []; // people watching (Discord rooms): { conn, name, av, seat } — the room fills this list
     this._newMatch();
   }
 
@@ -68,6 +69,8 @@
       if (s.kind === 'local') self.emit('view', self._view(i));
       else if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'view', v: self._view(i) });
     });
+    // spectators see the match through the eyes of the player they chose
+    this.spectators.forEach(function (sp) { if (sp.seat >= 0 && sp.conn && sp.conn.open) sp.conn.send({ t: 'view', v: self._view(sp.seat) }); });
     this._botReact();
     this._botTarbeg();
     if (st.phase !== 'play') return;
@@ -138,20 +141,27 @@
     this._lastEmote[seat] = now;
     if (/^a:/.test(e)) this.spent[seat] = 1; // animated emotes are bought in the shop
     this.emit('emoji', seat, e);
-    this.seats.forEach(function (s) { if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'emoji', seat: seat, e: e }); });
+    this._send({ t: 'emoji', seat: seat, e: e });
     void self;
   };
   HostGame.prototype.localEmoji = function (e) { this.emoji(this.localSeat, e); };
 
   HostGame.prototype._send = function (msg) {
     this.seats.forEach(function (s) { if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send(msg); });
+    this.spectators.forEach(function (sp) { if (sp.conn && sp.conn.open) sp.conn.send(msg); });
+  };
+  // the number of spectators, for the eye shown to everybody in the room
+  HostGame.prototype.specCount = function () {
+    var n = this.spectators.length;
+    this.emit('spec', n);
+    this._send({ t: 'spec', n: n });
   };
 
   // Gifts: the sender already paid on their own device; the host just relays to everyone.
   HostGame.prototype.gift = function (from, to, g) {
     if (typeof g !== 'string' || !/^[a-z]{2,10}$/.test(g)) return;
     if (!(to >= 0 && to < this.seats.length) || to === from) return;
-    this.spent[from] = 1;
+    if (from >= 0) this.spent[from] = 1; // from = -1: a spectator's gift (flies from the eye)
     this.emit('gift', from, to, g);
     this._send({ t: 'gift', from: from, to: to, g: g });
   };
@@ -305,6 +315,7 @@
     this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
+    this.spectators = []; // people watching the match (full room / match already started)
     this.fixedCode = fixedCode || null;
     this._open(0);
     this.ping = setInterval(function () { self._heartbeat(); }, 4000);
@@ -329,7 +340,7 @@
     var self = this;
     conn.on('open', function () {
       var cap = self.variant !== 'classic' ? self.mode : (self.mode === 4 ? 4 : 2);
-      if (self.game || self.members.length >= cap) { conn.send({ t: 'full' }); setTimeout(function () { conn.close(); }, 300); return; }
+      if (self.game || self.members.length >= cap) { self._watchOffer(conn); return; } // full: they may watch instead
       var m = { id: conn.peer, name: '…', conn: conn, seen: Date.now() };
       self.members.push(m);
       conn.on('data', function (msg) {
@@ -351,6 +362,10 @@
       if (m.local) return;
       if (now - m.seen > 15000) self._left(m);
       else if (m.conn && m.conn.open) m.conn.send({ t: 'ping' });
+    });
+    this.spectators.slice().forEach(function (sp) {
+      if (now - sp.seen > 15000) { try { sp.conn.close(); } catch (e) { /* ignore */ } self._specGone(sp); }
+      else if (sp.conn && sp.conn.open) sp.conn.send({ t: 'ping' });
     });
   };
 
@@ -421,9 +436,57 @@
       return { name: t('bot') + ' ' + botN, kind: 'bot' };
     });
     seats.forEach(function (s, i) { if (s.member) s.member.seat = i; });
+    var specs = this.spectators;
     this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
       engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : undefined });
+    this.game.spectators = specs;
+    var self = this;
+    specs.forEach(function (sp) { self._specList(sp); }); // those waiting can now pick a player
+    setTimeout(function () { if (self.game) self.game.specCount(); }, 1500);
     return this.game;
+  };
+
+  /* ---------- spectators ----------
+     Somebody who arrives when the room is full (or the match already started) is offered to watch. A spectator picks a
+     real player and sees the match through their eyes; they can't play, but they can send gifts to anybody. */
+  HostRoom.prototype._watchOffer = function (conn) {
+    var self = this, sp = { conn: conn, name: '…', av: '', seat: -1, seen: Date.now(), watching: false };
+    conn.send({ t: 'full', watch: true });
+    var to = setTimeout(function () { if (!sp.watching) { try { conn.close(); } catch (e) { /* ignore */ } } }, 90000);
+    // keep the line alive while they decide (their screen drops a host that stays silent for 15 s)
+    var pi = setInterval(function () { if (sp.watching || !conn.open) { clearInterval(pi); return; } conn.send({ t: 'ping' }); }, 4000);
+    conn.on('data', function (msg) {
+      sp.seen = Date.now();
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.t === 'hello') { sp.name = String(msg.name || 'Player').slice(0, 16); sp.av = safeAvatar(msg.av); }
+      else if (msg.t === 'watch' && !sp.watching) {
+        sp.watching = true; clearTimeout(to);
+        self.spectators.push(sp);
+        self._specList(sp);
+        if (self.game) self.game.specCount();
+      } else if (msg.t === 'specSeat' && sp.watching) {
+        var seat = +msg.seat;
+        if (self.game && seat >= 0 && seat < self.game.seats.length) {
+          sp.seat = seat;
+          conn.send({ t: 'view', v: self.game._view(seat) });
+          conn.send({ t: 'spec', n: self.spectators.length }); // their own eye count (their screen opens with this view)
+        }
+      } else if (msg.t === 'gift' && sp.watching && self.game) self.game.gift(-1, +msg.to, msg.g);
+    });
+    conn.on('close', function () { self._specGone(sp); });
+    conn.on('error', function () { self._specGone(sp); });
+  };
+  // the players a spectator can follow (photos from their accounts); before the match starts: "wait"
+  HostRoom.prototype._specList = function (sp) {
+    if (!sp.conn || !sp.conn.open) return;
+    if (!this.game) { sp.conn.send({ t: 'watchWait' }); return; }
+    sp.conn.send({ t: 'watchList', variant: this.variant, players: this.game.seats.map(function (s, i) { return { seat: i, name: s.name, av: s.av || '', human: s.kind !== 'bot' }; }) });
+  };
+  HostRoom.prototype._specGone = function (sp) {
+    var i = this.spectators.indexOf(sp);
+    if (i < 0) return;
+    this.spectators.splice(i, 1);
+    if (this.game) this.game.specCount();
   };
 
   HostRoom.prototype.close = function () {
@@ -431,6 +494,7 @@
     clearInterval(this.ping);
     if (this.game) this.game.destroy();
     this.members.forEach(function (m) { if (m.conn) { try { m.conn.close(); } catch (e) { /* ignore */ } } });
+    this.spectators.forEach(function (sp) { try { sp.conn.close(); } catch (e) { /* ignore */ } });
     try { this.peer.destroy(); } catch (e) { /* ignore */ }
   };
 
@@ -456,7 +520,11 @@
         else if (msg.t === 'gift') self.emit('gift', msg.from, msg.to, msg.g);
         else if (msg.t === 'music') self.emit('music', msg.seat, msg.id);
         else if (msg.t === 'toast') self.emit('toast', msg.key, msg.vars);
+        else if (msg.t === 'full' && msg.watch) self.emit('canWatch'); // full / already playing: offer to watch
         else if (msg.t === 'full') { self.closed = true; self.emit('error', 'roomFull'); }
+        else if (msg.t === 'watchWait') self.emit('watchWait');
+        else if (msg.t === 'watchList') self.emit('watchList', msg.players || [], msg.variant);
+        else if (msg.t === 'spec') self.emit('spec', msg.n | 0);
       });
       conn.on('close', function () { if (!self.closed) self.emit('hostLeft'); self.closed = true; });
     });
@@ -469,6 +537,10 @@
     }, 3000);
   }
   GuestGame.prototype.localPlay = function (mv) { if (this.conn && this.conn.open) this.conn.send({ t: 'move', mv: mv }); };
+  // spectators: start watching, then follow one player (seat)
+  // (not called 'watch': that name is already the connection watchdog timer of every GuestGame)
+  GuestGame.prototype.watchMatch = function () { if (this.conn && this.conn.open) this.conn.send({ t: 'watch' }); };
+  GuestGame.prototype.spectate = function (seat) { if (this.conn && this.conn.open) this.conn.send({ t: 'specSeat', seat: seat }); };
   GuestGame.prototype.localLiar = function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'liar', seq: seen }); };
   GuestGame.prototype.localTarbeg =function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
   GuestGame.prototype.localEmoji =function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };

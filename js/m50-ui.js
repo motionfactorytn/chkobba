@@ -258,8 +258,9 @@
   }
   function showGift(from, to, g) {
     if (!cur || !Social.GIFTS[g]) return;
-    var gives = Social.GIFTS[g].gives, mine = to === cur.mySeat, sender = cur.players[from] ? cur.players[from].name : '';
-    Social.fly(g, plateRect(from), plateRect(to), function () {
+    var gives = Social.GIFTS[g].gives, mine = to === cur.mySeat, sender = from < 0 ? t('spectator') : (cur.players[from] ? cur.players[from].name : '');
+    // from = -1: a spectator's gift, it leaves from the eye (top left), which lights up
+    Social.fly(g, from < 0 ? Spect.eyeRect() : plateRect(from), plateRect(to), function () {
       stickGift(to, g);
       if (gives && mine) { // a gift box: coins for the receiver (each device credits only itself)
         if (Social.isCloud()) setTimeout(function () { Cloud.refresh(); }, 1500); else Social.Wallet.add(gives);
@@ -680,6 +681,7 @@
       if (opts.views !== false) s.on('view', push);
       s.on('emoji', showEmoji);
       s.on('gift', showGift);
+      s.on('spec', Spect.setCount); // number of spectators (the eye)
       s.on('toast', function (k, vars) { if (window.App) App.toast(t(k, vars)); });
       Music.match(true);
     },
