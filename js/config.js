@@ -9,14 +9,14 @@ window.CHKOBBA_CONFIG = {
 
 /* Discord Activity: the game runs on <app_id>.discordsays.com and may only talk to the outside through
    Discord's proxy (/.proxy/<prefix>), using the URL Mappings set in the Discord Developer Portal:
-     /supabase → sikinyfpvcvmnbuwkpsz.supabase.co   /peerjs → 0.peerjs.com
-     /unpkg → unpkg.com   /jsdelivr → cdn.jsdelivr.net
-     /discordcdn → cdn.discordapp.com   /googleusercontent → lh3.googleusercontent.com  (profile pictures) */
+     /supabase → sikinyfpvcvmnbuwkpsz.supabase.co   (accounts, shop, AND realtime multiplayer rooms)
+     /discordcdn → cdn.discordapp.com   /googleusercontent → lh3.googleusercontent.com  (profile pictures)
+     (Optional fallback if Supabase is disabled: /peerjs → 0.peerjs.com) */
 window.IN_DISCORD = /\.discordsays\.com$/.test(location.hostname) || /[?&]frame_id=/.test(location.search);
 if (window.IN_DISCORD) {
   window.CHKOBBA_CONFIG.supabaseUrl = location.origin + '/.proxy/supabase';
 }
-window.CHKOBBA_VER = 49; // shown in the Discord login log, to know which version Discord really runs
+window.CHKOBBA_VER = 50; // shown in the Discord login log, to know which version Discord really runs
 // scripts that fail to load are noted for that log (Discord: blocked by its policy, or a URL mapping missing)
 window.__libErr = [];
 window.addEventListener('error', function (e) {

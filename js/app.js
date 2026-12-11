@@ -274,7 +274,8 @@
     var signedIn = window.Cloud && Cloud.user();
     var body = signedIn ? '<div class="top-list" id="topList"><div class="spinner"></div></div>'
       : '<div class="top-soon"><div class="top-podium"><i>2</i><i class="first">1</i><i>3</i></div><p>' +
-        (window.Cloud && Cloud.enabled ? t('topSignIn') : t('topSoon')) + '</p>' + (window.Cloud && Cloud.enabled ? googleButton() : '') + '</div>';
+        (window.Cloud && Cloud.enabled ? t('topSignIn') : t('topSoon')) + '</p>' +
+        (window.Cloud && Cloud.enabled ? (window.IN_DISCORD ? '<button class="discord-btn" id="btnTopDiscord" type="button">' + t('signInDiscord') + '</button>' : googleButton()) : '') + '</div>';
     Modal.open('<h2 class="outline">' + t('top') + '</h2>' + body +
       '<div class="my-rank"><span class="avatar">' + esc(playerName().charAt(0).toUpperCase()) + '</span><b>' + esc(playerName()) + '</b>' +
       '<span class="rk"><img src="assets/ui/star.png" alt="">' + st.stars + '</span></div>' +
@@ -282,6 +283,8 @@
       wide: true,
       onMount: function (sh) {
         wireGoogle(sh);
+        var td = sh.querySelector('#btnTopDiscord');
+        if (td) td.onclick = function () { Sfx.click(); td.disabled = true; Cloud.discordSignIn().then(function () { td.disabled = false; if (Cloud.user()) openTop(); }); };
         if (!signedIn) return;
         Cloud.top().then(function (rows) {
           var list = sh.querySelector('#topList'); if (!list) return;
@@ -446,7 +449,7 @@
   // friends: create a -50 room (others join with the code as usual; the lobby tells them it is a -50 room)
   function openM50Friend() {
     var dcode = window.IN_DISCORD ? discordRoomCode() : null;
-    if (dcode) dcode = dcode.slice(0, 4) + 'Z'; // its own room per voice channel, apart from the classic one
+    if (dcode) dcode = dcode + '-M50'; // guaranteed separate room per voice channel from Classic & Cheat
     var html = '<h2>' + t('m5Name') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="m5Name" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="m5Create">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
@@ -526,7 +529,7 @@
   // friends: a private CHEAT room with a code (friends join with the code as usual; empty seats become computers)
   function openCheatFriend() {
     var dcode = window.IN_DISCORD ? discordRoomCode() : null;
-    if (dcode) dcode = dcode.slice(0, 4) + 'C'; // its own room per voice channel, apart from the other modes
+    if (dcode) dcode = dcode + '-CX'; // guaranteed separate room per voice channel from Classic & -50
     var html = '<h2>' + t('cxName') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="cxName" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="cxCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
@@ -619,7 +622,7 @@
   }
 
   function needPeer() {
-    if (typeof Peer === 'undefined') { toast(t('netError')); return false; }
+    if (!window.Session || !Session.isAvailable()) { toast(t('netError')); return false; }
     return true;
   }
 
@@ -631,14 +634,14 @@
     $('lobbyCode').textContent = '·····';
     function enterLobby() {
       if (Modal.isOpen()) Modal.close();
-      renderLobby({ variant: r.variant, mode: r.mode, target: r.target, seats: r.seatList(), mySeat: 0, isHost: true });
+      renderLobby({ variant: r.variant, mode: r.mode, target: r.target, rule: r.rule, seats: r.seatList(), mySeat: 0, isHost: true });
       show('lobby');
     }
     if (!fixedCode) enterLobby();
     r.on('taken', function () { if (room === r) room = null; if (onTaken) onTaken(); });
-    r.on('ready', function (code) { if (fixedCode) enterLobby(); $('lobbyCode').textContent = code; });
-    room.on('lobby', function (st) { renderLobby(st); });
-    room.on('error', function () { toast(t('netError')); toMenu(); });
+    r.on('ready', function (code) { if (fixedCode) enterLobby(); $('lobbyCode').textContent = code.split('-')[0]; });
+    r.on('lobby', function (st) { renderLobby(st); });
+    r.on('error', function (err) { if (window.chkLog) window.chkLog('createRoom err: ' + (err && (err.message || err.type) || err)); toast(t('netError')); toMenu(); });
   }
 
   function joinRoom(code, onErr) {
@@ -660,7 +663,7 @@
     function giftAnyone() {
       Spect.pick(t('specGiftWho'), spect.list.map(function (p) { return { seat: p.seat, name: p.name, av: p.av, human: true }; }), function (seat) {
         var p = spect.list.filter(function (x) { return x.seat === seat; })[0] || {};
-        Social.openGiftPicker(p.name || '', function (gift) { g.localGift(seat, gift); }, null);
+        Social.openGiftPicker(p.name || '', function (gift) { g.localGift(seat, gift); }, p.uid || null);
       });
     }
     g.on('canWatch', function () {
@@ -679,7 +682,7 @@
     g.on('watchList', function (list) { if (guest !== g) return; spect.list = list; if (!spect.on) choosePlayer(); });
     g.on('lobby', function (st) {
       if (Modal.isOpen() && !Modal.isResult()) Modal.close();
-      $('lobbyCode').textContent = st.code || code;
+      $('lobbyCode').textContent = String(st.code || code).split('-')[0];
       if (st.skin) Social.setRoomSkin(st.skin); // load the host's table now, not when the first move arrives
       st.isHost = false;
       renderLobby(st);

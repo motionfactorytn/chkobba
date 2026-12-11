@@ -159,6 +159,7 @@
     },
     signIn: signIn,
     signOut: function () { return sb ? sb.auth.signOut().then(function () { onSession(null); }) : Promise.resolve(); },
+    client: function () { return sb; },
     user: function () { return user; },
     uid: function () { return user ? user.id : null; },
     onChange: function (fn) { listeners.push(fn); },

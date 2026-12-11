@@ -296,7 +296,62 @@
   HostGame.prototype.destroy = function () { this._clear(); (this.fxTimers || []).forEach(clearTimeout); this.fxTimers = []; this._h = {}; };
 
   /* ---------------- Online room (host side) ---------------- */
-  // PeerJS broker: the free public server, or through Discord's proxy inside a Discord Activity.
+  function slog(m) { if (window.chkLog) window.chkLog(m); }
+
+  // Primary transport: Supabase Realtime (Broadcast + Presence) over the same /.proxy/supabase channel used for login.
+  // Avoids 0.peerjs.com outages, unpkg proxy issues, and WebRTC STUN/TURN blocks inside Discord Activities.
+  var _rtClient = null;
+  function getRtClient() {
+    if (window.Cloud && Cloud.client) {
+      var c = Cloud.client();
+      if (c && typeof c.channel === 'function') return c;
+    }
+    if (_rtClient) return _rtClient;
+    var cfg = window.CHKOBBA_CONFIG || {};
+    if (cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase && window.supabase.createClient) {
+      _rtClient = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+      return _rtClient;
+    }
+    return null;
+  }
+
+  function genCid(tag) {
+    return (tag || 'c') + '-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+  }
+
+  function clearOldChannel(sb, topic) {
+    try {
+      if (sb.getChannels) {
+        sb.getChannels().forEach(function (ch) {
+          if (ch && (ch.topic === topic || ch.topic === 'realtime:' + topic)) sb.removeChannel(ch);
+        });
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // Virtual peer connection adapter over a Supabase Realtime Broadcast channel (matches PeerJS DataConnection interface).
+  function RtConn(peerId, sendFn, onClosed) {
+    emitter(this);
+    this.peer = peerId;
+    this.open = true;
+    this._sendFn = sendFn;
+    this._onClosed = onClosed;
+  }
+  RtConn.prototype.send = function (msg) {
+    if (!this.open) return;
+    this._sendFn(this.peer, msg);
+  };
+  RtConn.prototype.close = function (silent) {
+    if (!this.open) return;
+    this.open = false;
+    if (!silent) { try { this._sendFn(this.peer, { t: '__bye' }); } catch (e) { /* ignore */ } }
+    if (this._onClosed) this._onClosed(this.peer);
+    this.emit('close');
+  };
+
+  // PeerJS broker fallback (used only when Supabase is disabled in config.js).
   function peerOpts() {
     var o = { debug: 1 };
     if (window.IN_DISCORD) { o.host = location.hostname; o.port = 443; o.secure = true; o.path = '/.proxy/peerjs/'; }
@@ -317,20 +372,175 @@
     this.game = null;
     this.spectators = []; // people watching the match (full room / match already started)
     this.fixedCode = fixedCode || null;
+    this._conns = {};
     this._open(0);
     this.ping = setInterval(function () { self._heartbeat(); }, 4000);
   }
 
   HostRoom.prototype._open = function (attempt) {
+    var sb = getRtClient();
+    if (sb) { this._openRt(sb, attempt); return; }
+    this._openPeer(attempt);
+  };
+
+  HostRoom.prototype._openRt = function (sb, attempt) {
+    var self = this;
+    this.code = this.fixedCode || genCode();
+    this.cid = genCid('h');
+    this._hostAt = Date.now();
+    this._claimed = false;
+    this._conns = {};
+    var topic = 'chkobba-room-' + this.code;
+    clearOldChannel(sb, topic);
+    var ch = this._rtCh = sb.channel(topic, {
+      config: { broadcast: { self: false, ack: false }, presence: { key: this.cid } }
+    });
+    this._rtSb = sb;
+
+    function sendTo(toCid, data) {
+      if (self.closed || self._rtCh !== ch) return;
+      try { ch.send({ type: 'broadcast', event: 'msg', payload: { to: toCid, from: self.cid, d: data } }); } catch (e) { /* ignore */ }
+    }
+
+    function otherHost() {
+      var st = ch.presenceState ? ch.presenceState() : {};
+      var keys = Object.keys(st), best = null;
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (k === self.cid) continue;
+        var metas = st[k] || [];
+        for (var j = 0; j < metas.length; j++) {
+          var m = metas[j];
+          if (m && m.role === 'host') {
+            if (!best || (m.hostAt || 0) < (best.hostAt || 0) || ((m.hostAt || 0) === (best.hostAt || 0) && k < best.cid)) {
+              best = { cid: k, hostAt: m.hostAt || 0 };
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    function yieldTaken() {
+      if (self.closed || self._rtCh !== ch) return;
+      clearTimeout(self._claimTo);
+      try { sb.removeChannel(ch); } catch (e) { /* ignore */ }
+      self._rtCh = null;
+      if (self.fixedCode) {
+        self.closed = true; clearInterval(self.ping);
+        slog('room taken (rt): ' + self.code);
+        self.emit('taken', self.code);
+      } else if (attempt < 5) {
+        self._openRt(sb, attempt + 1);
+      } else {
+        self.emit('error', new Error('room-taken'));
+      }
+    }
+
+    function ensureConn(fromCid) {
+      var c = self._conns[fromCid];
+      if (!c) {
+        c = self._conns[fromCid] = new RtConn(fromCid, sendTo, function (id) { delete self._conns[id]; });
+        self._incoming(c);
+        c.emit('open');
+      }
+      return c;
+    }
+
+    ch.on('broadcast', { event: 'msg' }, function (pkt) {
+      if (self.closed || self._rtCh !== ch) return;
+      var p = pkt && pkt.payload;
+      if (!p || !p.from || p.from === self.cid) return;
+      if (p.to !== self.cid && p.to !== '*') return;
+      var d = p.d;
+      if (!d || typeof d !== 'object') return;
+      if (d.t === '__hostHere') {
+        if (!self._claimed) { yieldTaken(); return; }
+        if (!self.game && (d.hostAt < self._hostAt || (d.hostAt === self._hostAt && p.from < self.cid))) yieldTaken();
+        return;
+      }
+      if (d.t === '__probe') {
+        if (self._claimed) sendTo(p.from, { t: '__hostHere', hostAt: self._hostAt });
+        return;
+      }
+      if (!self._claimed) return;
+      if (d.t === '__bye') {
+        if (self._conns[p.from]) self._conns[p.from].close(true);
+        return;
+      }
+      if (d.t === '__join') {
+        sendTo(p.from, { t: '__ack' });
+        ensureConn(p.from);
+        return;
+      }
+      if (d.t === 'hello') {
+        sendTo(p.from, { t: '__ack' });
+        var c = ensureConn(p.from);
+        c.emit('data', d);
+        return;
+      }
+      if (self._conns[p.from]) self._conns[p.from].emit('data', d);
+    });
+
+    ch.on('presence', { event: 'leave' }, function (ev) {
+      if (self.closed || self._rtCh !== ch || !ev || !ev.key) return;
+      if (self._conns[ev.key]) self._conns[ev.key].close(true);
+    });
+
+    function checkTie() {
+      if (self.closed || self._rtCh !== ch || self.game) return;
+      var other = otherHost();
+      if (!other) return;
+      if (!self._claimed) { yieldTaken(); return; }
+      // Simultaneous Discord channel creation tie-breaker: earlier hostAt (or smaller cid) keeps host.
+      if (other.hostAt < self._hostAt || (other.hostAt === self._hostAt && other.cid < self.cid)) yieldTaken();
+    }
+    ch.on('presence', { event: 'sync' }, checkTie);
+    ch.on('presence', { event: 'join' }, checkTie);
+
+    slog('opening room (rt): ' + this.code);
+    ch.subscribe(function (status, err) {
+      if (self.closed || self._rtCh !== ch) return;
+      if (status === 'SUBSCRIBED') {
+        if (otherHost()) { yieldTaken(); return; }
+        // Fast broadcast probe: any active host replies immediately with __hostHere.
+        sendTo('*', { t: '__probe' });
+        var settle = self.fixedCode ? 450 : 180;
+        self._claimTo = setTimeout(function () {
+          if (self.closed || self._rtCh !== ch) return;
+          if (otherHost()) { yieldTaken(); return; }
+          self._claimed = true;
+          sendTo('*', { t: '__hostHere', hostAt: self._hostAt });
+          var done = function () {
+            if (self.closed || self._rtCh !== ch) return;
+            slog('room ready (rt): ' + self.code);
+            self.emit('ready', self.code);
+            self._broadcast();
+          };
+          try {
+            var tp = ch.track({ role: 'host', hostAt: self._hostAt, cid: self.cid });
+            if (tp && tp.then) tp.then(done, done); else done();
+          } catch (e) { done(); }
+        }, settle);
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        clearTimeout(self._claimTo);
+        slog('room rt ' + status + (err ? ': ' + (err.message || err) : ''));
+        self.emit('error', err || new Error(status));
+      }
+    });
+  };
+
+  HostRoom.prototype._openPeer = function (attempt) {
     var self = this;
     this.code = this.fixedCode || genCode();
     this.peer = new Peer(PREFIX + this.code, peerOpts());
-    this.peer.on('open', function () { self.emit('ready', self.code); self._broadcast(); });
+    this.peer.on('open', function () { slog('room ready (peer): ' + self.code); self.emit('ready', self.code); self._broadcast(); });
     this.peer.on('connection', function (conn) { self._incoming(conn); });
     this.peer.on('error', function (err) {
       if (err && err.type === 'unavailable-id' && self.fixedCode) { self.peer.destroy(); self.closed = true; clearInterval(self.ping); self.emit('taken', self.code); return; }
-      if (err && err.type === 'unavailable-id' && attempt < 5) { self.peer.destroy(); self._open(attempt + 1); return; }
+      if (err && err.type === 'unavailable-id' && attempt < 5) { self.peer.destroy(); self._openPeer(attempt + 1); return; }
       if (err && err.type === 'peer-unavailable') return; // a guest vanished; ignore
+      slog('room peer err: ' + (err && (err.type || err.message) || err));
       self.emit('error', err);
     });
     this.peer.on('disconnected', function () { if (!self.closed) { try { self.peer.reconnect(); } catch (e) { /* ignore */ } } });
@@ -480,7 +690,7 @@
   HostRoom.prototype._specList = function (sp) {
     if (!sp.conn || !sp.conn.open) return;
     if (!this.game) { sp.conn.send({ t: 'watchWait' }); return; }
-    sp.conn.send({ t: 'watchList', variant: this.variant, players: this.game.seats.map(function (s, i) { return { seat: i, name: s.name, av: s.av || '', human: s.kind !== 'bot' }; }) });
+    sp.conn.send({ t: 'watchList', variant: this.variant, players: this.game.seats.map(function (s, i) { return { seat: i, name: s.name, av: s.av || '', uid: s.uid || null, human: s.kind !== 'bot' }; }) });
   };
   HostRoom.prototype._specGone = function (sp) {
     var i = this.spectators.indexOf(sp);
@@ -492,10 +702,17 @@
   HostRoom.prototype.close = function () {
     this.closed = true;
     clearInterval(this.ping);
+    clearTimeout(this._claimTo);
     if (this.game) this.game.destroy();
-    this.members.forEach(function (m) { if (m.conn) { try { m.conn.close(); } catch (e) { /* ignore */ } } });
-    this.spectators.forEach(function (sp) { try { sp.conn.close(); } catch (e) { /* ignore */ } });
-    try { this.peer.destroy(); } catch (e) { /* ignore */ }
+    if (this._rtCh) {
+      var ch = this._rtCh, sb = this._rtSb;
+      this._rtCh = null;
+      try { ch.send({ type: 'broadcast', event: 'msg', payload: { to: '*', from: this.cid, d: { t: '__hostClose' } } }); } catch (e) { /* ignore */ }
+      setTimeout(function () { try { sb.removeChannel(ch); } catch (e) { /* ignore */ } }, 150);
+    }
+    this.members.forEach(function (m) { if (m.conn) { try { m.conn.close(true); } catch (e) { /* ignore */ } } });
+    this.spectators.forEach(function (sp) { try { sp.conn.close(true); } catch (e) { /* ignore */ } });
+    if (this.peer) { try { this.peer.destroy(); } catch (e) { /* ignore */ } }
   };
 
   /* ---------------- GuestGame ---------------- */
@@ -503,39 +720,161 @@
     emitter(this);
     var self = this;
     this.code = code;
+    this.name = name;
     this.lastSeen = Date.now();
+    var sb = getRtClient();
+    if (sb) this._openRt(sb, code, name);
+    else this._openPeer(code, name);
+    this.watch = setInterval(function () {
+      if (!self.closed && self.conn && self.conn.open && Date.now() - self.lastSeen > 15000) { self.closed = true; self.emit('hostLeft'); }
+    }, 3000);
+  }
+
+  GuestGame.prototype._handleMsg = function (msg) {
+    this.lastSeen = Date.now();
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'ping') { if (this.conn && this.conn.open) this.conn.send({ t: 'pong' }); }
+    else if (msg.t === 'lobby') this.emit('lobby', msg);
+    else if (msg.t === 'view') this.emit('view', msg.v);
+    else if (msg.t === 'emoji') this.emit('emoji', msg.seat, msg.e);
+    else if (msg.t === 'gift') this.emit('gift', msg.from, msg.to, msg.g);
+    else if (msg.t === 'music') this.emit('music', msg.seat, msg.id);
+    else if (msg.t === 'toast') this.emit('toast', msg.key, msg.vars);
+    else if (msg.t === 'full' && msg.watch) this.emit('canWatch'); // full / already playing: offer to watch
+    else if (msg.t === 'full') { this.closed = true; this.emit('error', 'roomFull'); }
+    else if (msg.t === 'watchWait') this.emit('watchWait');
+    else if (msg.t === 'watchList') this.emit('watchList', msg.players || [], msg.variant);
+    else if (msg.t === 'spec') this.emit('spec', msg.n | 0);
+  };
+
+  GuestGame.prototype._openRt = function (sb, code, name) {
+    var self = this;
+    this.cid = genCid('g');
+    this._rtSb = sb;
+    var topic = 'chkobba-room-' + code;
+    clearOldChannel(sb, topic);
+    var ch = this._rtCh = sb.channel(topic, {
+      config: { broadcast: { self: false, ack: false }, presence: { key: this.cid } }
+    });
+    var opened = false, hostCid = null;
+
+    function sendRaw(toCid, data) {
+      if (self.closed || self._rtCh !== ch) return;
+      try { ch.send({ type: 'broadcast', event: 'msg', payload: { to: toCid, from: self.cid, d: data } }); } catch (e) { /* ignore */ }
+    }
+
+    function connectTo(hcid) {
+      if (opened || self.closed) return;
+      opened = true;
+      hostCid = hcid;
+      clearTimeout(self._connTo);
+      clearInterval(self._joinRetry);
+      self.lastSeen = Date.now();
+      self.conn = {
+        peer: hcid,
+        open: true,
+        send: function (m) { if (this.open) sendRaw(hostCid, m); },
+        close: function () {
+          if (!this.open) return;
+          this.open = false;
+          sendRaw(hostCid, { t: '__bye' });
+        }
+      };
+      slog('guest connected (rt): ' + code);
+      self.conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() });
+      self.emit('connected');
+    }
+
+    function findHostInPresence() {
+      var st = ch.presenceState ? ch.presenceState() : {};
+      var keys = Object.keys(st);
+      for (var i = 0; i < keys.length; i++) {
+        var metas = st[keys[i]] || [];
+        for (var j = 0; j < metas.length; j++) {
+          if (metas[j] && metas[j].role === 'host') return keys[i];
+        }
+      }
+      return null;
+    }
+
+    self._connTo = setTimeout(function () {
+      if (!opened && !self.closed) {
+        slog('guest timeout (rt): ' + code);
+        self.closed = true;
+        self.emit('error', 'roomNotFound');
+      }
+    }, 12000);
+
+    ch.on('broadcast', { event: 'msg' }, function (pkt) {
+      if (self.closed || self._rtCh !== ch) return;
+      var p = pkt && pkt.payload;
+      if (!p || !p.from || p.from === self.cid) return;
+      if (p.to !== self.cid && p.to !== '*') return;
+      var d = p.d;
+      if (!d || typeof d !== 'object') return;
+      if (d.t === '__hostClose' || d.t === '__bye') {
+        if (!self.closed) { self.closed = true; self.emit('hostLeft'); }
+        return;
+      }
+      if (!opened) {
+        connectTo(p.from);
+        if (d.t === '__ack') return;
+      }
+      if (d.t === '__ack') return;
+      self._handleMsg(d);
+    });
+
+    ch.on('presence', { event: 'sync' }, function () {
+      if (opened || self.closed) return;
+      var h = findHostInPresence();
+      if (h) { sendRaw(h, { t: '__join' }); connectTo(h); }
+    });
+
+    ch.on('presence', { event: 'leave' }, function (ev) {
+      if (self.closed || !hostCid || !ev || ev.key !== hostCid) return;
+      self.closed = true;
+      self.emit('hostLeft');
+    });
+
+    slog('joining room (rt): ' + code);
+    ch.subscribe(function (status, err) {
+      if (self.closed || self._rtCh !== ch) return;
+      if (status === 'SUBSCRIBED') {
+        try { ch.track({ role: 'guest', cid: self.cid }); } catch (e) { /* ignore */ }
+        var h = findHostInPresence();
+        if (h) { sendRaw(h, { t: '__join' }); connectTo(h); return; }
+        sendRaw('*', { t: '__join' });
+        self._joinRetry = setInterval(function () {
+          if (opened || self.closed) { clearInterval(self._joinRetry); return; }
+          var hh = findHostInPresence();
+          if (hh) { sendRaw(hh, { t: '__join' }); connectTo(hh); }
+          else sendRaw('*', { t: '__join' });
+        }, 1200);
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        clearTimeout(self._connTo); clearInterval(self._joinRetry);
+        slog('guest rt ' + status + (err ? ': ' + (err.message || err) : ''));
+        if (!self.closed) { self.closed = true; self.emit('error', 'netError'); }
+      }
+    });
+  };
+
+  GuestGame.prototype._openPeer = function (code, name) {
+    var self = this;
     this.peer = new Peer(peerOpts());
     this.peer.on('open', function () {
       var conn = self.conn = self.peer.connect(PREFIX + code, { reliable: true });
       var opened = false;
       var to = setTimeout(function () { if (!opened) self.emit('error', 'roomNotFound'); }, 12000);
       conn.on('open', function () { opened = true; clearTimeout(to); conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }); self.emit('connected'); });
-      conn.on('data', function (msg) {
-        self.lastSeen = Date.now();
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.t === 'ping') conn.send({ t: 'pong' });
-        else if (msg.t === 'lobby') self.emit('lobby', msg);
-        else if (msg.t === 'view') self.emit('view', msg.v);
-        else if (msg.t === 'emoji') self.emit('emoji', msg.seat, msg.e);
-        else if (msg.t === 'gift') self.emit('gift', msg.from, msg.to, msg.g);
-        else if (msg.t === 'music') self.emit('music', msg.seat, msg.id);
-        else if (msg.t === 'toast') self.emit('toast', msg.key, msg.vars);
-        else if (msg.t === 'full' && msg.watch) self.emit('canWatch'); // full / already playing: offer to watch
-        else if (msg.t === 'full') { self.closed = true; self.emit('error', 'roomFull'); }
-        else if (msg.t === 'watchWait') self.emit('watchWait');
-        else if (msg.t === 'watchList') self.emit('watchList', msg.players || [], msg.variant);
-        else if (msg.t === 'spec') self.emit('spec', msg.n | 0);
-      });
+      conn.on('data', function (msg) { self._handleMsg(msg); });
       conn.on('close', function () { if (!self.closed) self.emit('hostLeft'); self.closed = true; });
     });
     this.peer.on('error', function (err) {
       if (self.closed) return;
+      slog('guest peer err: ' + (err && (err.type || err.message) || err));
       self.emit('error', err && err.type === 'peer-unavailable' ? 'roomNotFound' : 'netError');
     });
-    this.watch = setInterval(function () {
-      if (!self.closed && self.conn && self.conn.open && Date.now() - self.lastSeen > 15000) { self.closed = true; self.emit('hostLeft'); }
-    }, 3000);
-  }
+  };
   GuestGame.prototype.localPlay = function (mv) { if (this.conn && this.conn.open) this.conn.send({ t: 'move', mv: mv }); };
   // spectators: start watching, then follow one player (seat)
   // (not called 'watch': that name is already the connection watchdog timer of every GuestGame)
@@ -548,11 +887,24 @@
   GuestGame.prototype.localMusic = function (id) { if (this.conn && this.conn.open) this.conn.send({ t: 'music', id: id }); };
   GuestGame.prototype.next = function () { /* host drives round flow */ };
   GuestGame.prototype.close = function () {
-    this.closed = true; clearInterval(this.watch);
+    this.closed = true;
+    clearInterval(this.watch);
+    clearTimeout(this._connTo);
+    clearInterval(this._joinRetry);
     try { if (this.conn) this.conn.close(); } catch (e) { /* ignore */ }
-    try { this.peer.destroy(); } catch (e) { /* ignore */ }
+    if (this._rtCh) {
+      var ch = this._rtCh, sb = this._rtSb;
+      this._rtCh = null;
+      setTimeout(function () { try { sb.removeChannel(ch); } catch (e) { /* ignore */ } }, 120);
+    }
+    if (this.peer) { try { this.peer.destroy(); } catch (e) { /* ignore */ } }
   };
   GuestGame.prototype.destroy = GuestGame.prototype.close;
 
-  window.Session = { HostGame: HostGame, HostRoom: HostRoom, GuestGame: GuestGame, TURN_MS: TURN_MS, EMOTE_MS: EMOTE_MS };
+  window.Session = {
+    HostGame: HostGame, HostRoom: HostRoom, GuestGame: GuestGame,
+    TURN_MS: TURN_MS, EMOTE_MS: EMOTE_MS,
+    isAvailable: function () { return !!getRtClient() || typeof Peer !== 'undefined'; },
+    transport: function () { return getRtClient() ? 'supabase' : (typeof Peer !== 'undefined' ? 'peerjs' : 'none'); }
+  };
 })();
