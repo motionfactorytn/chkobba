@@ -291,7 +291,7 @@
 @keyframes jolt { 20% { transform: translate(-4px, 2px); } 45% { transform: translate(4px, -2px); } 70% { transform: translate(-2px, 1px); } }
 #game.quake { animation: quake .6s ease-out; }
 @keyframes quake { 10% { transform: translate(-9px, 5px) rotate(-.4deg); } 25% { transform: translate(8px, -6px) rotate(.4deg); } 40% { transform: translate(-6px, 3px); } 60% { transform: translate(4px, -2px); } 80% { transform: translate(-2px, 1px); } }
-.board .shards { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.board .shards { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; display: block; }
 .shard { position: absolute; inset: 0; background-position: center; background-size: cover; background-repeat: no-repeat; will-change: transform, opacity; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
 .shatter-flash { position: absolute; inset: 0; z-index: 20; pointer-events: none; background: radial-gradient(circle at 50% 47%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 55%); animation: shatterFlash .6s ease-out forwards; }
 @keyframes shatterFlash { to { opacity: 0; } }
