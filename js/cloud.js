@@ -61,9 +61,39 @@
     loadPlayer().then(function () { emit(); rpc('chk_ping').catch(function () {}); });
   }
 
+  /* Android app (Capacitor): native "Sign in with Google" (Credential Manager, GoogleAuthPlugin.java), because Google
+     blocks its login page inside apps and there is no web address to come back to. Google issues an ID token for the
+     WEB client (the same one the website uses), Supabase exchanges it for a session: same Google account = same player
+     on the web, in Discord and on Android. The nonce protects the token from being replayed. */
+  function nativeGoogle() {
+    var C = window.Capacitor;
+    return !!(C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.GoogleAuth && cfg.googleWebClientId);
+  }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function nativeSignIn() {
+    var GA = window.Capacitor.Plugins.GoogleAuth;
+    var raw = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)).then(function (h) {
+      var hash = hex(h), t0 = Date.now();
+      var ask = function (mode) { return GA.signIn({ serverClientId: cfg.googleWebClientId, nonce: hash, mode: mode }); };
+      // some phones answer the "button" flow with an instant bare cancel: then try Google's account sheet instead
+      return ask('button').catch(function (e) {
+        var instant = Date.now() - t0 < 1500;
+        if ((e && e.code !== 'CANCELED') || instant) return ask('onetap');
+        throw e;
+      });
+    }).then(function (res) {
+      return sb.auth.signInWithIdToken({ provider: 'google', token: res.idToken, nonce: raw });
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      onSession(r.data && r.data.session);
+    });
+  }
+
   // Popup login (works on itch.io too, where Google refuses to load inside the game iframe).
   function signIn() {
     if (!sb) return Promise.reject(new Error('offline'));
+    if (nativeGoogle()) return nativeSignIn(); // Android app
     var redirectTo = new URL('auth-callback.html', location.href).href;
     return sb.auth.signInWithOAuth({
       provider: 'google',
@@ -158,7 +188,11 @@
       if (/access_token=/.test(location.hash)) setTimeout(function () { history.replaceState(null, '', location.pathname + location.search); }, 1500);
     },
     signIn: signIn,
-    signOut: function () { return sb ? sb.auth.signOut().then(function () { onSession(null); }) : Promise.resolve(); },
+    signOut: function () {
+      // Android app: also forget the Google account chosen in the native window, so the next sign-in asks again
+      if (nativeGoogle()) { try { window.Capacitor.Plugins.GoogleAuth.signOut(); } catch (e) { /* ignore */ } }
+      return sb ? sb.auth.signOut().then(function () { onSession(null); }) : Promise.resolve();
+    },
     client: function () { return sb; },
     user: function () { return user; },
     uid: function () { return user ? user.id : null; },
