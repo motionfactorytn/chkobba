@@ -717,3 +717,31 @@
   box-shadow: 0 4px 0 #3b44b0, 0 6px 14px rgba(0, 0, 0, .3); }
 .rc-discord:active { transform: translateY(3px); box-shadow: 0 1px 0 #3b44b0; }
 @media (max-width: 480px) { .rule-tab span { font-size: 12px; } .rule-title { font-size: 20px; } }
+
+/* ===== shop: Free coins tab (same cards, buttons and fonts as the rest of the shop) ===== */
+.sp-tab.free { box-shadow: inset 0 0 0 2px rgba(255, 210, 87, .55); }
+.sp-tab.free small { background: #2fb35b; color: #fff; }
+.sp-tab.free.on { background: linear-gradient(180deg, #ffe48a, var(--gold) 45%, var(--gold-2)); color: #3a2400; box-shadow: 0 4px 0 var(--gold-3), 0 0 18px rgba(255, 210, 87, .55); }
+.sp-tag.coin { background: linear-gradient(180deg, #ffe48a, var(--gold-2)); color: #3a2400; }
+.free-art.ads { background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .18), transparent 60%), linear-gradient(180deg, #2a9d55, #12582c); flex-direction: column; gap: 6px; display: flex; align-items: center; justify-content: center; }
+.free-art .fa-ic { font-size: 54px; line-height: 1; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .35)); }
+.free-art .fa-pips { display: flex; gap: 6px; }
+.free-art .fa-pips i { width: 16px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); }
+.free-art .fa-pips i.on { background: radial-gradient(circle at 35% 30%, #fff3b0, var(--gold) 60%, var(--gold-2)); box-shadow: 0 0 8px rgba(255, 210, 87, .9); }
+.free-art .fa-count { font-family: var(--font-display); font-weight: 400; font-size: 20px; color: #fff; direction: ltr; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+.free-art.fb { background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .2), transparent 60%), linear-gradient(180deg, #4d8bf5, #1a54c9); }
+.free-art.dc { background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .2), transparent 60%), linear-gradient(180deg, #7b86ff, #4752c4); }
+.free-art .fa-logo { width: 42%; aspect-ratio: 1; display: grid; place-items: center; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .35)); }
+.free-art .fa-logo svg { width: 100%; height: 100%; }
+.sp-btn.watch, .sp-btn.claim { color: #3a2400; background: linear-gradient(180deg, #ffe48a, var(--gold) 45%, var(--gold-2)); box-shadow: 0 4px 0 var(--gold-3); }
+.sp-btn.claim { animation: freePulse 1.1s ease-in-out infinite; }
+.sp-btn.claim b { font-family: var(--font-display); font-weight: 400; font-size: 20px; }
+@keyframes freePulse { 50% { transform: scale(1.07); box-shadow: 0 4px 0 var(--gold-3), 0 0 16px rgba(255, 210, 87, .9); } }
+.sp-btn.open.fb { color: #fff; background: linear-gradient(180deg, #4d8bf5, #1a54c9); box-shadow: 0 4px 0 #0f3a8f; }
+.sp-btn.open.dc { color: #fff; background: linear-gradient(180deg, #7b86ff, #4752c4); box-shadow: 0 4px 0 #2f378f; }
+.free-note { grid-column: 1 / -1; margin: 4px auto 0; max-width: 620px; text-align: center; font-size: 13px; opacity: .85; }
+
+/* Android app: 'new update' window */
+.upd-sheet { text-align: center; }
+.upd-sheet .upd-ic { font-size: 58px; line-height: 1; margin-bottom: 6px; animation: freePulse 1.3s ease-in-out infinite; }
+.upd-sheet p { margin: 6px 0 14px; opacity: .9; }

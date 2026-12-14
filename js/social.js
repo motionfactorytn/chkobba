@@ -320,7 +320,7 @@
   // only the chosen table is preloaded; shop previews load on demand
 
   /* ---------- Shop: full-screen store with category tabs, product cards and a preview sheet ---------- */
-  var SHOP_TABS = ['table', 'club', 'back', 'emote'];
+  var SHOP_TABS = ['free', 'table', 'club', 'back', 'emote']; // 'free' = Free coins (ads, follow / join rewards)
   var shopTab = 'table', shopView = null;
 
   function cardFan(ids) {
@@ -371,11 +371,13 @@
     if (!shopView) return;
     var items = shopItems(shopTab);
     shopView.querySelectorAll('.sp-tab').forEach(function (b) {
+      if (b.dataset.tab === 'free') { b.classList.toggle('on', shopTab === 'free'); b.querySelector('small').textContent = '+' + freeLeft() * 50; return; }
       var k = b.dataset.tab, all = shopItems(k), own = all.filter(isOwned).length;
       b.classList.toggle('on', k === shopTab);
       b.querySelector('small').textContent = own + '/' + all.length;
     });
     shopView.querySelector('.sp-grid').className = 'sp-grid ' + shopTab;
+    if (shopTab === 'free') { renderFree(); return; }
     shopView.querySelector('.sp-grid').innerHTML = items.map(function (it) {
       var owned = isOwned(it);
       return '<div class="sp-card' + (it.on ? ' on' : '') + (owned ? ' owned' : '') + '" data-key="' + it.key + '">' +
@@ -442,6 +444,74 @@
     });
   }
 
+  /* ---------- Free coins: 5 rewarded ads = 50 coins (Android app), and 50 coins once for following / joining each of
+     Motion Factory's pages (Facebook page, Facebook group, Discord server). Following can't be checked automatically:
+     the player opens the link, comes back, and takes the coins. The server pays each follow reward only once per account. */
+  var FREE_KEY = 'chkobba.free';
+  var free = loadJSON(FREE_KEY, {}); // { fbpage: 'done' | <time the link was opened> }
+  var FB_SVG = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M14 8.5V6.8c0-.8.5-1 1-1h2.3V2.1L14.2 2C10.8 2 10 4.5 10 6.2v2.3H7.6v3.9H10V22h4v-9.6h3l.4-3.9H14z"/></svg>';
+  var GROUP_SVG = '<svg viewBox="0 0 24 24" fill="#fff"><circle cx="8" cy="8" r="3.2"/><circle cx="16.5" cy="8.5" r="2.6"/><path d="M1.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6v1h-13zM15 20v-1c0-2-.7-3.6-1.9-4.8.9-.5 2-.7 3.4-.7 3 0 5.5 2 5.5 5v1.5z"/></svg>';
+  var DISCORD_SVG = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
+  function freeLinks() { return (window.CHKOBBA_CONFIG && window.CHKOBBA_CONFIG.social) || {}; }
+  function freeSocial() {
+    var L = freeLinks();
+    return [
+      { id: 'fbpage', cls: 'fb', icon: FB_SVG, url: L.fbPage, name: t('freeFbPage'), act: t('freeFollow') },
+      { id: 'fbgroup', cls: 'fb', icon: GROUP_SVG, url: L.fbGroup, name: t('freeFbGroup'), act: t('freeJoin') },
+      { id: 'discord', cls: 'dc', icon: DISCORD_SVG, url: L.discord, name: t('freeDiscord'), act: t('freeJoin') }
+    ].filter(function (x) { return x.url; });
+  }
+  // done on this device, or already paid to this account (the server keeps a 'social:<id>' mark in owned)
+  function freeDone(id) { return free[id] === 'done' || shop.owned.indexOf('social:' + id) >= 0; }
+  function freeLeft() { return freeSocial().filter(function (x) { return !freeDone(x.id); }).length; }
+  // the link was opened at least 5 s ago (the time to follow / join): the coins can be taken
+  function freeOpened(id) { var v = free[id]; return typeof v === 'number' && Date.now() - v > 5000; }
+  function openLink(url) {
+    var C = window.Capacitor;
+    if (C && C.isNativePlatform && C.isNativePlatform()) { location.href = url; return; } // the app hands it to Facebook / the browser
+    if (window.Cloud && Cloud.openExternal) Cloud.openExternal(url); else window.open(url, '_blank', 'noopener');
+  }
+  function renderFree() {
+    var A = window.Ads, n = A ? A.count() : 0, goal = A ? A.GOAL : 5, adBtn;
+    if (!A || !A.available()) adBtn = '<span class="sp-state">' + t('freeAppOnly') + '</span>';
+    else if (n >= goal) adBtn = '<button type="button" class="sp-btn claim" data-free="ads-claim">' + COIN + '<b>' + t('freeTake') + '</b></button>';
+    else if (A.ready()) adBtn = '<button type="button" class="sp-btn watch" data-free="ads-watch">▶ ' + t('freeWatch') + '</button>';
+    else adBtn = '<span class="sp-state">' + t('freeAdLoading') + '</span>';
+    var pips = ''; for (var i = 0; i < goal; i++) pips += '<i class="' + (i < n ? 'on' : '') + '"></i>';
+    var html = '<div class="sp-card free-card"><span class="sp-tag coin">+50 ' + COIN + '</span>' +
+      '<div class="sp-preview"><div class="sp-art free-art ads"><span class="fa-ic">📺</span><span class="fa-pips">' + pips + '</span><b class="fa-count">' + n + ' / ' + goal + '</b></div></div>' +
+      '<div class="sp-info"><b>' + t('freeAds') + '</b>' + adBtn + '</div></div>';
+    html += freeSocial().map(function (x) {
+      var done = freeDone(x.id);
+      var btn = done ? '<span class="sp-state on">✓ ' + t('freeDone') + '</span>'
+        : freeOpened(x.id) ? '<button type="button" class="sp-btn claim" data-free="claim" data-id="' + x.id + '">' + COIN + '<b>' + t('freeTake') + '</b></button>'
+        : '<button type="button" class="sp-btn open ' + x.cls + '" data-free="open" data-id="' + x.id + '">' + x.act + '</button>';
+      return '<div class="sp-card free-card' + (done ? ' owned' : '') + '">' + (done ? '' : '<span class="sp-tag coin">+50 ' + COIN + '</span>') +
+        '<div class="sp-preview"><div class="sp-art free-art ' + x.cls + '"><span class="fa-logo">' + x.icon + '</span></div></div>' +
+        '<div class="sp-info"><b>' + x.name + '</b>' + btn + '</div></div>';
+    }).join('');
+    var grid = shopView.querySelector('.sp-grid');
+    grid.innerHTML = html + '<p class="free-note">' + t('freeNote') + '</p>';
+    grid.onclick = function (e) {
+      var b = e.target.closest('[data-free]'); if (!b) return;
+      Sfx.unlock();
+      var what = b.dataset.free, id = b.dataset.id;
+      if (what === 'ads-watch') { Sfx.click(); if (!window.Ads.watch()) App.toast(t('freeAdLoading')); renderFree(); return; }
+      if (what === 'ads-claim') { if (window.Ads.claim()) { Sfx.reward(); var r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, ['🪙', '✨'], 12, 80); App.toast('+50 ' + COIN); } renderFree(); return; }
+      var item = freeSocial().filter(function (x) { return x.id === id; })[0]; if (!item) return;
+      if (what === 'open') { Sfx.click(); free[id] = Date.now(); saveJSON(FREE_KEY, free); openLink(item.url); setTimeout(function () { if (shopView && shopTab === 'free') renderShop(); }, 5200); return; }
+      if (what === 'claim' && !freeDone(id)) {
+        free[id] = 'done'; saveJSON(FREE_KEY, free);
+        Wallet.add(50, 'social:' + id); // the server pays it once per account
+        Sfx.reward(); var r2 = b.getBoundingClientRect(); burst(r2.left + r2.width / 2, r2.top, ['🪙', '✨', '⭐'], 14, 90);
+        App.toast('+50 ' + COIN); renderShop();
+      }
+    };
+  }
+  // back from Facebook / Discord, or an ad finished: refresh the Free coins cards
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && shopView && shopTab === 'free') renderShop(); });
+  if (window.Ads) Ads.onChange(function () { if (shopView && shopTab === 'free') renderShop(); });
+
   function closeShop() {
     if (!shopView) return;
     var v = shopView; shopView = null;
@@ -461,9 +531,9 @@
         '<div class="sp-wallet">' + COIN + '<b class="coin-count">' + coins + '</b></div>' +
       '</header>' +
       '<nav class="sp-tabs">' + SHOP_TABS.map(function (k) {
-        var icon = { table: '🟩', club: '⚽', back: '🂠', emote: '😂' }[k];
-        var label = { table: t('tables'), club: t('clubTables'), back: t('cardBacks'), emote: t('animEmotes') }[k];
-        return '<button type="button" class="sp-tab" data-tab="' + k + '"><span class="ic">' + icon + '</span><b>' + label + '</b><small></small></button>';
+        var icon = { free: '🎁', table: '🟩', club: '⚽', back: '🂠', emote: '😂' }[k];
+        var label = { free: t('freeCoins'), table: t('tables'), club: t('clubTables'), back: t('cardBacks'), emote: t('animEmotes') }[k];
+        return '<button type="button" class="sp-tab' + (k === 'free' ? ' free' : '') + '" data-tab="' + k + '"><span class="ic">' + icon + '</span><b>' + label + '</b><small></small></button>';
       }).join('') + '</nav>' +
       '<div class="sp-body"><div class="sp-grid"></div></div>';
     document.getElementById('app').appendChild(v);
