@@ -732,7 +732,8 @@
       // ★ = animated emotes, 🔊 = animated emotes with a voice; owned ones can be sent, locked ones open the shop
       var voice = emoteTab === 'voice';
       grid.className = 'emote-grid anim';
-      grid.innerHTML = Social.ANIM.filter(function (a) { return !!a.sound === voice; }).map(function (a) {
+      // 'gift only' emotes (hidden from the shop) appear only for the players who received them
+      grid.innerHTML = Social.ANIM.filter(function (a) { return !!a.sound === voice && (!a.hidden || Social.ownsEmote(a.id)); }).map(function (a) {
         var own = Social.ownsEmote(a.id);
         return '<button type="button" data-e="a:' + a.id + '"' + (own ? '' : ' data-locked="1"') + '>' +
           '<img alt="" src="' + Social.emoteThumb(a) + '">' + (own ? '' : '<span class="lock">🔒</span>') + '</button>';
