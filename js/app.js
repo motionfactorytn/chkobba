@@ -162,7 +162,7 @@
   }
   function wireGoogle(root) {
     var b = root.querySelector('#btnGoogle');
-    if (b) b.onclick = function () { Sfx.click(); Cloud.signIn().catch(function () { toast(t('loginFailed')); }); };
+    if (b) b.onclick = function () { Sfx.click(); Cloud.signIn().catch(loginError); };
   }
 
   // Signed-in state on the menu: Google picture on the profile button, login invitation when signed out.
@@ -201,6 +201,24 @@
     }).catch(function () { /* no messages table yet */ }).then(function () { noticeBusy = false; });
   }
 
+  // a failed sign-in: on the web a short message; in the Android app a window with the exact reason (Google or the
+  // server), so a screenshot tells us what to fix
+  function loginError(e) {
+    var C = window.Capacitor, app = C && C.isNativePlatform && C.isNativePlatform();
+    var why = String((e && (e.message || e.error_description || e.error)) || e || '').slice(0, 240);
+    if (window.console) console.warn('sign-in failed:', why);
+    if (!app || !why) { toast(t('loginFailed')); return; }
+    function show(extra) {
+      Modal.open('<h2>' + t('loginFailed') + '</h2><pre class="dbg login-why">' + esc(why + (extra || '')) + '</pre>' +
+        '<div class="sheet-actions"><button class="btn green" data-close>' + t('close') + '</button></div>');
+    }
+    // the app's real signing fingerprint: it must match one of the Android OAuth clients in Google Cloud
+    var G = C.Plugins && C.Plugins.GoogleAuth;
+    if (!G || !G.signature) { show(); return; }
+    G.signature().then(function (s) {
+      show('\n\nSHA-1: ' + (s.sha1 || s.error || '?') + '\napp: ' + (s.pkg || '') + ' ' + (s.version || '') + '\nfrom: ' + (s.installer || ''));
+    }, function () { show(); });
+  }
   function openProfile() {
     var st = Social.Stats.get();
     var nm = S.name || playerName();
@@ -795,7 +813,7 @@
       Cloud.onChange(function () { refreshAccount(); refreshMenu(); });
       Cloud.init();
       var lp = $('loginPill');
-      if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(function () { toast(t('loginFailed')); }); };
+      if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(loginError); };
     }
     refreshAccount(); // fills the profile tab (picture or silhouette) even without an account system
     if (window.Cloud && Cloud.enabled) {

@@ -168,3 +168,23 @@
   from { filter: drop-shadow(0 0 4px #ffd257) drop-shadow(0 0 10px rgba(255, 210, 87, .8)); transform: scale(1); }
   to { filter: drop-shadow(0 0 10px #fff3b0) drop-shadow(0 0 26px rgba(255, 210, 87, 1)); transform: scale(1.06); }
 }
+
+/* ===== -50, PORTRAIT ONLY (phone held upright). Landscape keeps the layout above untouched. =====
+   - exit / how-to-play in the top-left corner and sound / settings in the top-right corner (not over the side players)
+   - no score list on the play screen (only the round); totals are in the round results
+   - every player's won cards right under their own avatar
+   - emoji button on the left, above the main deck (no longer over "your turn") */
+@media (orientation: portrait) {
+  #game.mode-m50 .hud { align-items: start; }
+  #game.mode-m50 .hud-left, #game.mode-m50 .hud-right { align-self: start; margin-top: calc(4px + var(--safe-t)); }
+  #game.mode-m50 .m5-sc { display: none; }
+  #game.mode-m50 .m5-sb { align-self: start; }
+  #game.mode-m50 .m5-sbr { padding: 2px 10px; }
+
+  #game.mode-m50 .m5-won.at-top { top: calc(6px + var(--safe-t) + var(--av) + 30px); left: calc(50% - var(--cw) * .39); }
+  #game.mode-m50 .m5-won.at-left { top: calc(21% + var(--av) * .5 + 34px); left: calc(8px + var(--av) * .5 - var(--cw) * .39); right: auto; }
+  #game.mode-m50 .m5-won.at-right { top: calc(21% + var(--av) * .5 + 34px); right: calc(8px + var(--av) * .5 - var(--cw) * .39); left: auto; }
+
+  #game.mode-m50 .emote-btn { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 22px + var(--safe-b)); }
+  #game.mode-m50 .emote-panel { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 100px + var(--safe-b)); }
+}
