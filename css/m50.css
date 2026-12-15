@@ -204,3 +204,19 @@
     -webkit-text-stroke-width: 2px;
   }
 }
+/* ===== -50, PORTRAIT ONLY, part 3 =====
+   the side players come down to the level of the top player's pile, their piles under them,
+   and the main stack sits below the side piles (no longer beside them) */
+@media (orientation: portrait) {
+  #game.mode-m50 { --m5side: calc(66px + var(--safe-t) + var(--av) + 30px + var(--ch) * .39); }
+  #game.mode-m50 .seat.left, #game.mode-m50 .seat.right { top: var(--m5side); }
+  #game.mode-m50 .m5-won.at-left, #game.mode-m50 .m5-won.at-right { top: calc(var(--m5side) + var(--av) * .5 + 34px); }
+  #game.mode-m50 .table-zone { top: max(46%, calc(var(--m5side) + var(--av) * .5 + 34px + var(--ch) * .78 + var(--ch) * .5 + 22px)); }
+}
+
+/* ===== -50, LANDSCAPE: the emoji button goes down to the bottom of the screen, next to the main deck,
+   so its window opens with room above it (it was cut off by the top of the screen on phones) ===== */
+@media (orientation: landscape) {
+  #game.mode-m50 .emote-btn { left: calc(3.5% + var(--cw) * .72 + 18px); bottom: calc(2.5% + 2px + var(--safe-b)); }
+  #game.mode-m50 .emote-panel { left: calc(3.5% + var(--cw) * .72 + 18px); bottom: calc(2.5% + 82px + var(--safe-b)); }
+}

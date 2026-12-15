@@ -130,7 +130,7 @@
       '<button class="btn lime big" id="setSave">' + t('save') + '</button><span class="exit-spacer small"></span></div>' +
       '<div class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">' + t('privacy') + '</a> · <a href="terms.html" target="_blank" rel="noopener">' + t('terms') + '</a></div>';
     Modal.open(html, {
-      dismissible: false, wide: true,
+      dismissible: false, wide: true, cls: 'settings-sheet',
       onMount: function (sh) {
         function wire(id, key, apply) {
           var r = sh.querySelector('#' + id);

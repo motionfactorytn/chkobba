@@ -764,3 +764,19 @@ img { -webkit-user-drag: none; user-select: none; }
 /* sign-in failure reason (Android app) */
 .login-why { white-space: pre-wrap; word-break: break-word; direction: ltr; text-align: left; font-size: 12px; }
 
+
+/* Android app / phones with a camera cut-out on the side (landscape): the game area stays clear of the camera,
+   but every screen's background now also covers the strip beside it, so the game fills the whole screen. */
+#app { overflow: visible; }
+.screen::before {
+  content: ''; position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: -1;
+  left: calc(-1 * env(safe-area-inset-left, 0px)); right: calc(-1 * env(safe-area-inset-right, 0px));
+  background: inherit;
+}
+.screen > .menu-bg, .shop-view > .menu-bg { left: calc(-1 * env(safe-area-inset-left, 0px)); right: calc(-1 * env(safe-area-inset-right, 0px)); }
+.shop-view { left: calc(-1 * env(safe-area-inset-left, 0px)); right: calc(-1 * env(safe-area-inset-right, 0px)); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+
+/* settings window on a phone in landscape: half size, everything visible without scrolling */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sheet.settings-sheet { zoom: .58; max-height: none; overflow: visible; }
+}
