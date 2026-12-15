@@ -665,6 +665,12 @@
       var w = e.target.closest('#board .m5-won.target'); if (w) { e.stopPropagation(); onTarget(+w.dataset.pile); }
     }, true);
     $('emojiBar').addEventListener('click', onEmotePick, true);
+    // YouTube music (5 coins, everyone in the room hears it): the classic handler is detached during -50, so take the tap first
+    $('btnMusic').addEventListener('click', function (e) {
+      if (!active() || !session) return;
+      e.stopImmediatePropagation(); Sfx.unlock(); Sfx.click();
+      Social.openMusicSheet(function (id) { if (session) session.localMusic(id); });
+    }, true);
     window.addEventListener('resize', function () { if (active() && cur) render(cur); });
   }
 
@@ -682,6 +688,7 @@
       s.on('emoji', showEmoji);
       s.on('gift', showGift);
       s.on('spec', Spect.setCount); // number of spectators (the eye)
+      s.on('music', function (seat, id) { if (!cur) return; var p = cur.players[seat]; Social.Jukebox.play(id, p ? p.name : '?', seat === cur.mySeat); });
       s.on('toast', function (k, vars) { if (window.App) App.toast(t(k, vars)); });
       Music.match(true);
     },
@@ -695,6 +702,7 @@
       $('tableCards').innerHTML = ''; $('myHand').innerHTML = ''; $('hint').textContent = '';
       $('turnBar').classList.remove('show');
       Social.setRoomSkin(null);
+      Social.Jukebox.stop();
       Music.match(false);
     },
     relabel: function () { if (cur) render(cur); }

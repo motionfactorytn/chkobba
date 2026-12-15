@@ -3,7 +3,8 @@
    so the classic game looks exactly as before. */
 
 /* classic pieces that -50 does not use */
-#game.mode-m50 .scoreboard, #game.mode-m50 #btnMusic, #game.mode-m50 .play-btn, #game.mode-m50 .jukebox { display: none !important; }
+/* (the YouTube music button and its player are shared with the classic game: kept, except inside Discord - see menu.css) */
+#game.mode-m50 .scoreboard, #game.mode-m50 .play-btn { display: none !important; }
 
 /* top bar: round, first player, everyone's total */
 #game.mode-m50 .m5-sb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; min-width: 0; }
@@ -187,4 +188,19 @@
 
   #game.mode-m50 .emote-btn { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 22px + var(--safe-b)); }
   #game.mode-m50 .emote-panel { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 100px + var(--safe-b)); }
+}
+
+/* ===== -50, PORTRAIT ONLY, part 2 =====
+   - the icons (exit, help, music, round, sound, settings) on their own row at the very top; the top player sits under it
+   - the event text ("took 3 cards from ...") smaller, on as many lines as needed, above the emoji button
+   - the YouTube player under the top player's pile, between the side players */
+@media (orientation: portrait) {
+  #game.mode-m50 .seat.top { top: calc(66px + var(--safe-t)); }
+  #game.mode-m50 .m5-won.at-top { top: calc(66px + var(--safe-t) + var(--av) + 30px); }
+  #game.mode-m50 .jukebox { left: 50%; right: auto; transform: translateX(-50%); top: calc(66px + var(--safe-t) + var(--av) + 30px + var(--ch) * .78 + 18px); }
+  #game.mode-m50 .banner.small {
+    top: auto; bottom: calc(var(--ch) * 1.77 + 62px + 80px + var(--safe-b));
+    width: calc(100% - 24px); white-space: normal; font-size: clamp(22px, 7.2vw, 34px); line-height: 1.15;
+    -webkit-text-stroke-width: 2px;
+  }
 }
