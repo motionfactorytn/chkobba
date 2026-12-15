@@ -404,3 +404,14 @@
 #game .pavatar .avatar { overflow: hidden; }
 .seat-photo { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 
+
+/* emote panel: the grid scrolls inside (finger or mouse wheel) with a slim scrollbar in the game's green */
+.emote-grid { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #b9ff8a rgba(0, 0, 0, .25); }
+.emote-grid.scrolls { padding-inline-end: 6px; margin-inline-end: -4px; }
+.emote-grid::-webkit-scrollbar { width: 6px; }
+.emote-grid::-webkit-scrollbar-track { background: rgba(0, 0, 0, .25); border-radius: 99px; margin: 4px 0; }
+.emote-grid::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #d6ffb4, #8fe060); border-radius: 99px; box-shadow: 0 0 6px rgba(185, 255, 138, .7); }
+.emote-grid button { touch-action: pan-y; }
+/* soft fade at the bottom edge when more emotes are hidden below */
+.emote-grid.scrolls { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), rgba(0, 0, 0, .35)); mask-image: linear-gradient(180deg, #000 calc(100% - 18px), rgba(0, 0, 0, .35)); }
+.emote-grid.scrolls.at-end { -webkit-mask-image: none; mask-image: none; }

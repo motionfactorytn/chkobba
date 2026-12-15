@@ -702,6 +702,22 @@
   var emoteTab = 'emoji';
   function isAnim(e) { return /^a:[a-z0-9]{2,6}$/.test(e) && !!Social.animById(e.slice(2)); }
 
+  // The panel opens upwards from above the emoji button. On short screens (a phone in Discord, small phones) it was taller
+  // than the space left above it: the top rows were cut off and could not be reached. The grid now gets at most the space
+  // that is really free (minus the top bar) and scrolls inside, with the game's own scrollbar.
+  function fitEmotePanel() {
+    var bar = $('emojiBar'), grid = $('emoteGrid');
+    if (!bar || !grid || !bar.classList.contains('open')) return;
+    grid.style.maxHeight = '';
+    var r = bar.getBoundingClientRect(), tabs = bar.querySelector('.emote-tabs');
+    var top = 64; // keep clear of the top icons
+    var free = r.bottom - top - (tabs ? tabs.offsetHeight + 14 : 50) - 8;
+    var want = grid.scrollHeight;
+    grid.style.maxHeight = Math.max(110, Math.min(want, free, 232)) + 'px';
+    grid.classList.toggle('scrolls', grid.scrollHeight > grid.clientHeight + 2);
+    grid.onscroll = function () { grid.classList.toggle('at-end', grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 2); };
+    grid.onscroll();
+  }
   function buildEmojiBar() {
     var grid = $('emoteGrid'), bar = $('emojiBar');
     bar.querySelectorAll('[data-tab]').forEach(function (tb) {
@@ -725,6 +741,7 @@
       grid.className = 'emote-grid';
       grid.innerHTML = EMOJIS.map(function (e) { return '<button type="button" data-e="' + e + '">' + e + '</button>'; }).join('');
     }
+    fitEmotePanel();
     if (emojiCooldown) grid.querySelectorAll('button').forEach(function (x) { if (!x.dataset.shop) x.disabled = true; });
     grid.querySelectorAll('button').forEach(function (b) {
       b.onclick = function (ev) {
@@ -865,7 +882,7 @@
         if (!e.target.closest('.card') && sel) { sel = null; picked = []; renderSelection(); }
       });
       $('playBtn').addEventListener('click', function () { var mv = resolvedMove(); if (mv && myTurn()) commit(mv); });
-      $('btnEmoji').addEventListener('click', function (e) { e.stopPropagation(); Sfx.unlock(); buildEmojiBar(); $('emojiBar').classList.toggle('open'); });
+      $('btnEmoji').addEventListener('click', function (e) { e.stopPropagation(); Sfx.unlock(); buildEmojiBar(); $('emojiBar').classList.toggle('open'); fitEmotePanel(); });
       document.addEventListener('click', function (e) { if (!e.target.closest('#emojiBar') && !e.target.closest('#btnEmoji')) $('emojiBar').classList.remove('open'); });
       $('btnMusic').addEventListener('click', function (e) {
         e.stopPropagation(); Sfx.unlock(); Sfx.click();
@@ -874,7 +891,7 @@
       });
       $('jbTap').addEventListener('click', function () { Social.Jukebox.tap(); });
       $('btnGameSettings').addEventListener('click', function () { Sfx.unlock(); Sfx.click(); if (window.App && App.openSettings) App.openSettings(); });
-      window.addEventListener('resize', function () { if (cur) { sizeCards(); } });
+      window.addEventListener('resize', function () { if (cur) { sizeCards(); } fitEmotePanel(); });
       buildEmojiBar();
       tickTimer();
     },
