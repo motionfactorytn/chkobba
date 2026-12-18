@@ -180,3 +180,29 @@
 
 /* game cards list: an odd last card (e.g. 3 cards on a phone, 2 per row) sits in the middle */
 .mtiles.modes .mtile:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #game.mode-cheat .my-hand { margin-bottom: calc(18px + var(--safe-b)); } /* the tilted outer cards' corners too */
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  /* phone held sideways: the play / LIAR buttons go to the right of the table (they covered the pile in the middle),
+     and the "last play" line under the pile is hidden (the log at the top already says it) */
+  #game.mode-cheat .cx-actions { position: absolute; right: 9%; bottom: 44vh; margin: 0; z-index: 9; }
+  #game.mode-cheat .cx-last { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #game.mode-cheat .table-zone { top: calc(47% - 18px); }
+  #game.mode-cheat .my-hand { margin-bottom: calc(4px + var(--safe-b)); }
+}
+
+/* the game log at the top must stop before the top player's picture (it ran over it) */
+@media (orientation: landscape) {
+  #game.mode-cheat .cx-log { justify-self: start; max-width: min(420px, calc(50vw - var(--av) / 2 - 130px)); }
+}
+@media (orientation: portrait) {
+  /* on an upright phone: under exit / help, on the left of the top player */
+  #game.mode-cheat .cx-log { grid-column: 1 / 3; grid-row: 2; justify-self: start; margin: 4px 0 0 6px; max-width: calc(50vw - var(--av) / 2 - 14px); }
+}
+@media (orientation: portrait) {
+  /* the long "you must declare..." line stays between the emoji / deck and my picture (it ran under my avatar) */
+  #game.mode-cheat #hint { max-width: calc(100% - 150px); margin-left: auto; margin-right: auto; font-size: 13px; line-height: 1.25; }
+}

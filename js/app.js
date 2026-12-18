@@ -403,7 +403,7 @@
       '<div class="field"><label>' + t('target') + '</label>' + seg('target', TARGET_ITEMS, S.target) + '</div>' +
       '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
       '<div class="sheet-actions"><button class="btn green" id="btnStartSolo">' + t('vsComputer') + '</button><button class="btn" id="btnSoloFriends">' + t('m5Friends') + '</button></div>';
-    Modal.open(html, {
+    Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         wireSeg(sh, 'mode', function (v) { S.mode = v; save(); });
         wireSeg(sh, 'target', function (v) { S.target = v; save(); });
@@ -429,18 +429,21 @@
   /* ---------- Chkobba -50 (separate mode) ---------- */
   var M50_PLAYERS = [{ v: 2, l: '2' }, { v: 4, l: '4' }]; // 2 or 4 players only
   function M50_RULES() { return [{ v: 'base', l: t('m5RuleBase') }, { v: 'tarbeg', l: t('m5RuleTarbeg') }]; }
+  function M50_GOALS() { return [{ v: 200, l: t('m5T200') }, { v: 500, l: t('m5T500') }]; } // 500: no round limit
   function openM50() {
     var n = S.m50n === 4 ? 4 : 2;
     var html = '<h2>' + t('m5Name') + '</h2><p class="sheet-note">' + t('m5Desc') + '</p>' +
       '<div class="field"><label>' + t('m5Players') + '</label>' + seg('m50n', M50_PLAYERS, n) + '</div>' +
+      '<div class="field"><label>' + t('m5Target') + '</label>' + seg('m50t', M50_GOALS(), S.m50t === 500 ? 500 : 200) + '</div>' +
       '<div class="field"><label>' + t('m5RuleLabel') + '</label>' + seg('m50rule', M50_RULES(), S.m50rule === 'tarbeg' ? 'tarbeg' : 'base') + '</div>' +
       '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
       '<div class="sheet-actions"><button class="btn green" id="m5Solo">' + t('m5Solo') + '</button><button class="btn" id="m5Friends">' + t('m5Friends') + '</button></div>' +
       '<p class="sheet-note"><a href="#" id="m5HowTo">' + t('howTo') + '</a></p>';
-    Modal.open(html, {
+    Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         wireSeg(sh, 'm50n', function (v) { S.m50n = v; save(); });
         wireSeg(sh, 'm50rule', function (v) { S.m50rule = v; save(); });
+        wireSeg(sh, 'm50t', function (v) { S.m50t = v; save(); });
         wireSeg(sh, 'level', function (v) { S.level = v; save(); });
         sh.querySelector('#m5Solo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startM50Solo(); };
         sh.querySelector('#m5Friends').onclick = function () { Sfx.unlock(); Sfx.click(); openM50Friend(); };
@@ -459,7 +462,7 @@
     var me = window.Cloud && Cloud.user && Cloud.user(), n = S.m50n === 4 ? 4 : 2;
     var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
     for (var i = 1; i < n; i++) seats.push({ name: names[i], kind: 'bot' });
-    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.M50, rule: S.m50rule === 'tarbeg' ? 'tarbeg' : 'base' });
+    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.M50, rule: S.m50rule === 'tarbeg' ? 'tarbeg' : 'base', target: S.m50t === 500 ? 500 : 200 });
     M50UI.attach(solo, { canNext: true, onLeave: toMenu });
     show('game');
     solo.start();
@@ -472,7 +475,7 @@
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="m5Name" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="m5Create">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
       (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="m5Err"></div>';
-    Modal.open(html, {
+    Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#m5Name');
         sh.querySelector('#m5Create').onclick = function () {
@@ -493,12 +496,14 @@
       var items = M50_PLAYERS.map(function (x) { return { v: x.v, l: x.l, disabled: x.v < members }; });
       c.innerHTML = '<div class="m5-lobby-tag">' + t('m5Name') + '</div>' +
         '<div class="field"><label>' + t('m5Players') + '</label>' + seg('m50n', items, st.mode) + '</div>' +
+        '<div class="field"><label>' + t('m5Target') + '</label>' + seg('m50t', M50_GOALS(), st.target === 500 ? 500 : 200) + '</div>' +
         '<div class="field"><label>' + t('m5RuleLabel') + '</label>' + seg('m50rule', M50_RULES(), st.rule || 'base') + '</div>' +
         '<p class="sheet-note m5-rule-note">' + t(st.rule === 'tarbeg' ? 'm5RuleTarbegNote' : 'm5RuleBaseNote') + '</p>' +
         '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
         (room.canStart() ? '<div class="lobby-wait">' + t('m5BotsFill') + '</div>' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
       wireSeg(c, 'm50n', function (v) { room.setMode(v); });
       wireSeg(c, 'm50rule', function (v) { room.setRule(v); });
+      wireSeg(c, 'm50t', function (v) { room.setTarget(v === 500 ? 500 : 200); });
       c.querySelector('#btnStartOnline').onclick = function () {
         Sfx.unlock(); Sfx.click();
         var game = room.startGame(S.level);
@@ -509,7 +514,7 @@
       };
     } else {
       c.innerHTML = '<div class="m5-lobby-tag">' + t('m5Name') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' +
-        t('m5Players') + ': <bdi dir="ltr">' + st.mode + '</bdi> · ' + t(st.rule === 'tarbeg' ? 'm5RuleTarbeg' : 'm5RuleBase') + '</small></div>';
+        t('m5Players') + ': <bdi dir="ltr">' + st.mode + '</bdi> · ' + t(st.rule === 'tarbeg' ? 'm5RuleTarbeg' : 'm5RuleBase') + ' · ' + t('m5Target') + ': <bdi dir="ltr">' + (st.target === 500 ? 500 : 200) + '</bdi></small></div>';
     }
   }
 
@@ -519,7 +524,7 @@
       '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
       '<div class="sheet-actions"><button class="btn green" id="cxSolo">' + t('cxSolo') + '</button><button class="btn" id="cxFriends">' + t('m5Friends') + '</button></div>' +
       '<p class="sheet-note"><a href="#" id="cxHowTo">' + t('howTo') + '</a></p>';
-    Modal.open(html, {
+    Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         wireSeg(sh, 'level', function (v) { S.level = v; save(); });
         sh.querySelector('#cxSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startCheatSolo(); };
@@ -552,7 +557,7 @@
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="cxName" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="cxCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
       (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="cxErr"></div>';
-    Modal.open(html, {
+    Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#cxName');
         sh.querySelector('#cxCreate').onclick = function () {
@@ -606,7 +611,7 @@
       '<div class="row"><input class="input code" id="frCode" maxlength="5" autocomplete="off" spellcheck="false" placeholder="•••••" value="' + esc(prefill || '') + '">' +
       '<button class="btn" id="btnJoin">' + t('joinRoom') + '</button></div>' +
       '<div class="err" id="frErr"></div>');
-    Modal.open(html, {
+    Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#frName'), codeIn = sh.querySelector('#frCode'), err = sh.querySelector('#frErr');
         function takeName() {

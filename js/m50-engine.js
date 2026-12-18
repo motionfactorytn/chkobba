@@ -45,7 +45,9 @@
   function createMatch(opts) {
     var n = (opts.mode | 0) === 4 ? 4 : 2; // 2 or 4 players
     var st = { variant: 'm50', n: n, players: [], round: 0, starter: -1, turn: 0, phase: 'lobby', seq: 0, events: [], history: [], table: [], deck: [],
-               rule: opts.rule === 'tarbeg' ? 'tarbeg' : 'base', ban: {} };
+               rule: opts.rule === 'tarbeg' ? 'tarbeg' : 'base', ban: {},
+               // goal chosen when the match is set up: 200 points (max 10 rounds) or 500 points (no round limit)
+               endAt: +opts.target === 500 ? 500 : END_AT, maxRounds: +opts.target === 500 ? 0 : MAX_ROUNDS };
     for (var i = 0; i < n; i++) {
       var p = (opts.players || [])[i] || {};
       st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, av: p.av || '', hand: [], pile: [], total: 0 });
@@ -366,8 +368,9 @@
     // the first to reach 200 points wins (checked when the round's points are counted; if several pass 200 in the
     // same round, the highest total wins). Nobody at 200 after 10 rounds: the highest total wins.
     var high = Math.max.apply(null, st.players.map(function (p) { return p.total; }));
-    if (high >= END_AT || st.round >= MAX_ROUNDS) {
-      res.by200 = high >= END_AT;
+    var goal = st.endAt || END_AT, maxR = st.maxRounds === undefined ? MAX_ROUNDS : st.maxRounds;
+    if (high >= goal || (maxR && st.round >= maxR)) {
+      res.by200 = high >= goal;
       st.winners = st.players.map(function (p, i) { return p.total === high ? i : -1; }).filter(function (i) { return i >= 0; });
       st.phase = 'matchEnd';
     } else st.phase = 'roundEnd';
@@ -383,7 +386,7 @@
                  pile: p.pile.map(function (c) { return c.id; }), total: p.total, live: pilePoints(p.pile) };
       }),
       events: st.events || [], roundResult: st.roundResult || null, history: st.history.slice(),
-      winners: st.phase === 'matchEnd' ? st.winners.slice() : null, endAt: END_AT, maxRounds: MAX_ROUNDS,
+      winners: st.phase === 'matchEnd' ? st.winners.slice() : null, endAt: st.endAt || END_AT, maxRounds: st.maxRounds === undefined ? MAX_ROUNDS : st.maxRounds,
       rule: st.rule || 'base', banLeft: seat >= 0 && st.ban ? Math.max(0, (st.ban[seat] || 0) - Date.now()) : 0
     };
   }

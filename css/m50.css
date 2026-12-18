@@ -239,3 +239,39 @@
   #game.mode-m50 .m5-sc b { font-size: 15px; }
   #game.mode-m50 .m5-sc i { max-width: 52px; }
 }
+/* ===== -50, LANDSCAPE: round + scores in the top-right corner, next to sound / settings
+   (the round on top, the scores in one row under it), so the left of the table stays free;
+   and the "Tarbeg" button inside the table, between the main stack and the right player
+   (it used to cover the right player's avatar) ===== */
+@media (orientation: landscape) {
+  #game.mode-m50 .m5-sb {
+    grid-column: 2; grid-row: 1; justify-self: end; align-self: start;
+    flex-wrap: wrap; justify-content: center; gap: 3px 4px; margin: 4px 6px 0 0;
+    width: max-content; max-width: calc(50vw - var(--av) * .6 - 120px); overflow: visible;
+  }
+  #game.mode-m50 .m5-sbr { flex-basis: 100%; flex-direction: row; justify-content: center; align-items: baseline; gap: 5px; padding: 0; background: none; }
+  #game.mode-m50 .m5-sbr small { display: none; }
+  #game.mode-m50 .m5-sbr b { padding: 1px 12px; border-radius: 12px; background: rgba(0, 0, 0, .35); white-space: nowrap; font-size: 16px; }
+  #game.mode-m50 .m5-sc { gap: 4px; padding: 2px 8px; font-size: 11px; }
+  #game.mode-m50 .m5-sc b { font-size: 15px; }
+  #game.mode-m50 .m5-sc i { max-width: 60px; }
+
+  #game.mode-m50 .m5-tarbeg { width: 80px; height: 80px; right: calc(24% - 40px); bottom: auto; top: calc(58% - 40px); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #game.mode-m50 .m5-sb { grid-column: 2; grid-row: 1; margin: 3px 4px 0 0; max-width: calc(50vw - var(--av) * .6 - 100px); }
+  #game.mode-m50 .m5-sbr b { font-size: 14px; }
+  #game.mode-m50 .m5-sc { padding: 1px 6px; font-size: 10px; }
+  #game.mode-m50 .m5-sc b { font-size: 13px; }
+  #game.mode-m50 .m5-sc i { max-width: 46px; }
+  #game.mode-m50 .m5-tarbeg { width: 68px; height: 68px; right: calc(24% - 34px); top: calc(58% - 34px); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  /* the raised hand pushes "your turn" and the pair buttons up: lift the main stack a little to keep them under it */
+  #game.mode-m50 .table-zone { top: 39%; }
+}
+@media (orientation: landscape) {
+  /* the empty part of the round + scores box must not block taps on the top player's picture (gifts) */
+  #game.mode-m50 .hud .m5-sb { pointer-events: none; }
+  #game.mode-m50 .hud .m5-sb > * { pointer-events: auto; }
+}

@@ -86,10 +86,11 @@
 
     // my hand: all my cards, overlapping more when there are many
     var hand = v.hand, hn = hand.length, cwPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw')) || 80;
-    var w = cwPx * (innerHeight > innerWidth ? 1.2 : 1.32), room = Math.min(innerWidth - 24, 980);
+    var shortLand = innerWidth > innerHeight && innerHeight <= 520; // phone held sideways: smaller, flatter fan so every card shows fully
+    var w = cwPx * (shortLand ? 1.05 : innerHeight > innerWidth ? 1.2 : 1.32), room = Math.min(innerWidth - 24, 980);
     var step = hn > 1 ? Math.min(w * 0.78, (room - w) / (hn - 1)) : 0;
     $('myHand').innerHTML = hand.map(function (id, i) {
-      var off = i - (hn - 1) / 2, rot = hn <= 12 ? off * 4 : off * 1.2, arc = hn <= 12 ? off * off * 1.6 : 0;
+      var off = i - (hn - 1) / 2, rot = hn <= 12 ? off * 4 : off * 1.2, arc = hn <= 12 ? off * off * (shortLand ? .6 : 1.6) : 0;
       return '<div class="card cx-card' + (sel.indexOf(id) >= 0 ? ' cx-sel' : '') + '" data-cid="' + id + '" style="--w:' + w.toFixed(1) + 'px;--ml:' + (i ? (step - w).toFixed(1) : 0) + 'px;--rot:' + rot.toFixed(1) + 'deg;--arc:' + arc.toFixed(1) + '%;z-index:' + (i + 1) + '"><img alt="" src="' + Cards.url(id) + '"></div>';
     }).join('');
 

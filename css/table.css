@@ -415,3 +415,33 @@
 /* soft fade at the bottom edge when more emotes are hidden below */
 .emote-grid.scrolls { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), rgba(0, 0, 0, .35)); mask-image: linear-gradient(180deg, #000 calc(100% - 18px), rgba(0, 0, 0, .35)); }
 .emote-grid.scrolls.at-end { -webkit-mask-image: none; mask-image: none; }
+
+/* ===== classic Chkobba, PORTRAIT ONLY (1v1 and 2v2) =====
+   - the score box at the very top-left, above exit / music (it covered the left player)
+   - the other team's won cards under the right player's name (they sat against the table cards on the left)
+   - my hand a little higher so the cards are fully visible */
+@media (orientation: portrait) {
+  #game:not(.mode-m50):not(.mode-cheat) .hud .scoreboard { grid-column: 1 / 3; grid-row: 1; margin-top: 0; transform: scale(.78); }
+  #game:not(.mode-m50):not(.mode-cheat) .hud-left { grid-row: 2; margin-top: -4px; }
+  #game:not(.mode-m50):not(.mode-cheat) .hud-right { grid-row: 1; align-self: start; margin: -8px 0 -18px; } /* sound / settings stay up in the top-right corner, level with the scores */
+  #game:not(.mode-m50):not(.mode-cheat) .pile.them { left: auto; right: calc(12px + var(--av) / 2 - var(--cw) * .3); top: calc(21% + var(--av) / 2 + 18px); bottom: auto; }
+  #game:not(.mode-m50):not(.mode-cheat) .my-hand { margin-bottom: calc(14px + var(--safe-b)); } /* the tilted outer cards' corners too */
+}
+@media (orientation: portrait) {
+  /* 1 vs 1 (no right player): the opponent's won cards on the right, under sound / settings, clear of the table cards */
+  #game:not(.mode-m50):not(.mode-cheat):not(:has(.seat.right)) .pile.them { left: auto; right: 22px; top: calc(108px + var(--safe-t)); }
+}
+
+/* ===== LANDSCAPE, all games: my hand a little higher so the cards are fully visible (they ran off the bottom edge) ===== */
+@media (orientation: landscape) {
+  #game .my-hand { margin-bottom: calc(12px + var(--safe-b)); }
+}
+@media (orientation: landscape) and (min-height: 521px) {
+  #game .my-hand { margin-bottom: calc(26px + var(--safe-b)); } /* bigger cards on big screens fan out further */
+}
+
+/* ===== PORTRAIT, every game: the emoji button on the left, right above the main deck (as in -50) ===== */
+@media (orientation: portrait) {
+  #game .emote-btn { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 22px + var(--safe-b)); }
+  #game .emote-panel { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 100px + var(--safe-b)); }
+}

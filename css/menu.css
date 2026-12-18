@@ -745,3 +745,57 @@
 .upd-sheet { text-align: center; }
 .upd-sheet .upd-ic { font-size: 58px; line-height: 1; margin-bottom: 6px; animation: freePulse 1.3s ease-in-out infinite; }
 .upd-sheet p { margin: 6px 0 14px; opacity: .9; }
+
+/* ===== Store, PHONE LANDSCAPE: the categories in a column on the side (right in Arabic) and the items
+   in a grid beside them, several per row, so the items are visible without scrolling past the tabs ===== */
+@media (orientation: landscape) and (max-height: 520px) {
+  .shop-view { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .shop-view > .sp-top { grid-column: 1 / -1; grid-row: 1; }
+  .shop-view > .sp-tabs {
+    grid-column: 1; grid-row: 2; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; align-items: stretch;
+    gap: 7px; padding: 6px 10px calc(10px + var(--safe-b)); overflow-y: auto; min-height: 0;
+  }
+  .shop-view .sp-tab { justify-content: space-between; padding: 7px 12px; }
+  .shop-view .sp-tab b { font-size: 16px; white-space: nowrap; }
+  .shop-view .sp-tab .ic { font-size: 17px; }
+  .shop-view > .sp-body { grid-column: 2; grid-row: 2; min-height: 0; padding: 6px 12px calc(14px + var(--safe-b)); }
+  .shop-view .sp-grid, .shop-view .sp-grid.emote { width: 100%; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); justify-content: stretch; }
+  .shop-view .sp-grid.free { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .shop-view .sp-card { border-radius: 14px; }
+  .shop-view .sp-info { gap: 5px; padding: 6px 6px 8px; }
+  .shop-view .sp-info b { font-size: 15px; }
+  .shop-view .sp-btn { min-width: 0; width: 100%; height: 32px; padding: 0 6px; font-size: 13px; border-radius: 10px; }
+  .shop-view .sp-btn.price b { font-size: 17px; }
+  .shop-view .sp-state { height: 32px; font-size: 13px; }
+  .shop-view .sp-tag { top: 5px; padding: 1px 7px; font-size: 11px; }
+}
+
+/* ===== play / create-room windows, PHONE LANDSCAPE: everything fits without scrolling
+   (the label sits beside its choices, smaller title, buttons side by side) ===== */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sheet.play-sheet { padding: 10px 18px 12px; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); }
+  .sheet.play-sheet h2 { font-size: 26px; line-height: 1.1; margin: 0 0 2px; }
+  .sheet.play-sheet > .sheet-note { margin: 0 0 6px; font-size: 12px; line-height: 1.3; }
+  .sheet.play-sheet .field { display: flex; align-items: center; gap: 12px; margin-top: 0; margin-bottom: 6px; padding-top: 5px; padding-bottom: 5px; }
+  .sheet.play-sheet .field > label { flex: 0 0 auto; min-width: 64px; margin: 0; font-size: 17px; }
+  .sheet.play-sheet .field > .seg, .sheet.play-sheet .field > .input { flex: 1; min-width: 0; }
+  .sheet.play-sheet .seg button { min-height: 0; height: 38px; padding-top: 0; padding-bottom: 0; font-size: 16px; }
+  .sheet.play-sheet .input { height: 40px; }
+  .sheet.play-sheet .sheet-actions { margin-top: 6px; gap: 10px; }
+  .sheet.play-sheet .btn { min-height: 44px; height: 44px; font-size: 19px; }
+  .sheet.play-sheet .btn.wide { margin-top: 4px; }
+  .sheet.play-sheet .divider { margin: 6px 0; }
+  .sheet.play-sheet .sheet-note:last-child, .sheet.play-sheet .sheet-note:has(a) { margin: 6px 0 0; font-size: 13px; }
+  .sheet.play-sheet .err:empty { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  /* windows with four choices (−50) still fit on short phones */
+  .sheet.play-sheet .field { margin-bottom: 4px; padding-top: 3px; padding-bottom: 3px; }
+  .sheet.play-sheet .seg button { height: 32px; font-size: 15px; }
+  .sheet.play-sheet .btn { min-height: 40px; height: 40px; font-size: 18px; }
+  .sheet.play-sheet h2 { font-size: 23px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .sheet.play-sheet .seg { padding: 3px; }
+  .sheet.play-sheet .field { padding-top: 2px; padding-bottom: 2px; }
+}

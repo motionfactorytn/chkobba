@@ -127,7 +127,7 @@
   /* ---------- render ---------- */
   function render(v) {
     sizeCards();
-    $('m5Sb').innerHTML = '<div class="m5-sbr"><b>' + t('m5Round', { n: v.round }) + ' / ' + v.maxRounds + '</b><small>' + t('m5Starts', { name: v.starter === v.mySeat ? t('you') : v.players[v.starter].name }) + '</small></div>' +
+    $('m5Sb').innerHTML = '<div class="m5-sbr"><b>' + t('m5Round', { n: v.round }) + (v.maxRounds ? ' / ' + v.maxRounds : ' · ' + v.endAt) + '</b><small>' + t('m5Starts', { name: v.starter === v.mySeat ? t('you') : v.players[v.starter].name }) + '</small></div>' +
       v.players.map(function (p, i) {
         return '<span class="m5-sc' + (i === v.mySeat ? ' me' : '') + (i === v.turn && v.phase === 'play' ? ' turn' : '') + '"><i>' + (i === v.mySeat ? t('you') : esc(p.name)) + '</i><b dir="ltr">' + p.total + '</b></span>';
       }).join('');
