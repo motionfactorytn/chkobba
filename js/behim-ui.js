@@ -21,6 +21,7 @@
   var session = null, opts = {}, cur = null, queue = [], busy = false, waiting = false;
   var seats = {}, deadline = 0, raf = 0, wired = false, emoteCd = false, picked = null;
   var gen = 0; // bumps on every attach/detach: an older game's animation loop stops instead of drawing old states
+  var drag = null, glowT = 0; // dragging one of my cards to reorder the hand · the random glow while somebody chooses from my hand
 
   function active() { return !!session; }
   function relOf(seat) { return (seat - cur.mySeat + cur.n) % cur.n; }
@@ -87,21 +88,20 @@
       var n = v.players[v.drawFrom].count, room = Math.min(innerWidth - (shortLand ? 220 : 40), 760), w = cw * (shortLand ? .95 : 1.05);
       var step = n > 1 ? Math.min(w * 1.08, (room - w) / (n - 1)) : 0;
       for (var k = 0; k < n; k++) pick += '<button type="button" class="card bh-pickc" data-i="' + k + '" style="--w:' + w.toFixed(1) + 'px;--ml:' + (k ? (step - w).toFixed(1) : 0) + 'px;--d:' + (k * 40) + 'ms;z-index:' + (k + 1) + '"><img alt="" src="' + Cards.back + '"></button>';
-      pick = '<div class="bh-pick" id="bhPick"><div class="bh-picklbl">' + t('bhPickFrom', { name: esc(nameOf(v.drawFrom)) }) + '</div><div class="bh-pickrow">' + pick + '</div></div>';
+      pick = '<div class="bh-pick" id="bhPick" data-key="' + v.drawFrom + ':' + n + ':' + w.toFixed(0) + '"><div class="bh-picklbl">' + t('bhPickFrom', { name: esc(nameOf(v.drawFrom)) }) + '</div><div class="bh-pickrow">' + pick + '</div></div>';
     }
     var all = v.pile || [], shownN = o.pileFrom !== undefined ? Math.max(0, v.pileCount - o.pileFrom) : 0;
     var vis = all.slice(0, Math.max(0, all.length - shownN)), cnt = Math.max(0, v.pileCount - shownN);
     var pile = vis.map(function (id, k) { return '<div class="card" style="--k:' + k + ';--r:' + (((k * 53) % 17) - 8) + 'deg"><img alt="" src="' + Cards.url(id) + '"></div>'; }).join('');
+    var oldPick = $('bhPick'), keep = pick && oldPick && !waiting && pick.indexOf('data-key="' + oldPick.dataset.key + '"') > 0 && !oldPick.querySelector('.bh-taken');
     $('tableCards').innerHTML = '<div class="bh-center">' + pick +
       '<div class="bh-pile" id="bhPile">' + (cnt ? pile : '<div class="bh-empty">' + t('bhPairsPile') + '</div>') + (cnt ? '<span class="bh-pcount">' + pairsN(cnt / 2) + '</span>' : '') + '</div></div>';
 
-    // my hand: face up, in the order I hold them (not sorted)
-    var hand = v.hand, hn = hand.length, hw = cw * (innerHeight > innerWidth ? 1.15 : 1.25), hroom = Math.min(innerWidth - 24, 900);
-    var hstep = hn > 1 ? Math.min(hw * 0.82, (hroom - hw) / (hn - 1)) : 0;
-    $('myHand').innerHTML = hand.map(function (id, i) {
-      var off = i - (hn - 1) / 2;
-      return '<div class="card bh-card' + (id === 'h10' ? ' bh-king' : '') + '" data-cid="' + id + '" style="--w:' + hw.toFixed(1) + 'px;--ml:' + (i ? (hstep - hw).toFixed(1) : 0) + 'px;--rot:' + (off * 2.5).toFixed(1) + 'deg;--arc:' + (off * off * .8).toFixed(1) + '%;z-index:' + (i + 1) + '"><img alt="" src="' + Cards.url(id) + '"></div>';
-    }).join('');
+    if (keep) $('bhPick').replaceWith(oldPick); // same cards to pick from: no new entrance animation
+
+    // my hand: face up, in the order I hold them (I can drag them into any order)
+    if (drag && drag.moved) { drag.dirty = true; } else renderHand(v, cw);
+    setGlow(v.phase === 'play' && v.drawFrom === v.mySeat && v.turn !== v.mySeat && !iAmOut());
 
     for (var r in seats) {
       var se = seats[r], p = v.players[se.seat];
@@ -127,6 +127,95 @@
     else hint.textContent = '';
   }
 
+  function renderHand(v, cw) {
+    var hand = v.hand, hn = hand.length, hw = cw * (innerHeight > innerWidth ? 1.15 : 1.25), hroom = Math.min(innerWidth - 24, 900);
+    var hstep = hn > 1 ? Math.min(hw * 0.82, (hroom - hw) / (hn - 1)) : 0;
+    $('myHand').innerHTML = hand.map(function (id, i) {
+      var off = i - (hn - 1) / 2;
+      return '<div class="card bh-card' + (id === 'h10' ? ' bh-king' : '') + '" data-cid="' + id + '" style="--w:' + hw.toFixed(1) + 'px;--ml:' + (i ? (hstep - hw).toFixed(1) : 0) + 'px;--rot:' + (off * 2.5).toFixed(1) + 'deg;--arc:' + (off * off * .8).toFixed(1) + '%;z-index:' + (i + 1) + '"><img alt="" src="' + Cards.url(id) + '"></div>';
+    }).join('');
+  }
+
+  /* while the player on my left is choosing a card from my hand: every half second one of my cards (at random) glows */
+  function setGlow(on) {
+    if (!on) { clearInterval(glowT); glowT = 0; return; }
+    if (glowT) return;
+    glowT = setInterval(function () {
+      if (!active()) { clearInterval(glowT); glowT = 0; return; }
+      var cs = document.querySelectorAll('#myHand .bh-card:not(.bh-drag)'); if (!cs.length) return;
+      var c = cs[Math.floor(Math.random() * cs.length)];
+      c.classList.remove('bh-glow'); void c.offsetWidth; c.classList.add('bh-glow');
+      setTimeout(function () { c.classList.remove('bh-glow'); }, 480);
+    }, 500);
+  }
+
+  /* drag one of my cards and drop it beside another: the new order goes to the host, so whoever draws from me sees it */
+  function dragStart(e) {
+    var card = e.target.closest('#myHand .bh-card');
+    if (!card || e.button > 0 || !cur || iAmOut() || cur.phase !== 'play' || $('game').classList.contains('bh-dealing')) return;
+    drag = { id: card.dataset.cid, el: card, x: e.clientX, y: e.clientY, moved: false, at: -1, pid: e.pointerId };
+  }
+  function dragMove(e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.abs(dx) + Math.abs(dy) < 7) return;
+      drag.moved = true; drag.el.classList.add('bh-drag');
+      var mk = document.createElement('div'); mk.className = 'bh-mark'; $('fx').appendChild(mk); drag.mark = mk;
+    }
+    e.preventDefault();
+    drag.el.style.translate = dx + 'px ' + dy + 'px';
+    // where it would go: before the first other card whose middle is right of the pointer
+    var others = Array.prototype.filter.call($('myHand').children, function (c) { return c !== drag.el; });
+    var at = others.length;
+    for (var i = 0; i < others.length; i++) { var r = others[i].getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) { at = i; break; } }
+    drag.at = at;
+    var ref = others[Math.min(at, others.length - 1)], rr = ref ? ref.getBoundingClientRect() : drag.el.getBoundingClientRect();
+    var x = at < others.length ? rr.left : rr.right;
+    drag.mark.style.left = (x - 3) + 'px'; drag.mark.style.top = rr.top + 'px'; drag.mark.style.height = rr.height + 'px';
+  }
+  function dragEnd(e) {
+    if (!drag || (e && e.pointerId !== drag.pid)) return;
+    var d = drag; drag = null;
+    if (d.mark) d.mark.remove();
+    if (!d.moved || !cur) return;
+    var ids = Array.prototype.map.call($('myHand').children, function (c) { return c.dataset.cid; }).filter(function (id) { return id !== d.id; });
+    ids.splice(Math.max(0, d.at), 0, d.id);
+    // keep only the cards I still hold (one may have been drawn meanwhile), and any new one at the end
+    ids = ids.filter(function (id) { return cur.hand.indexOf(id) >= 0; });
+    cur.hand.forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    var changed = ids.join() !== cur.hand.join();
+    cur.hand = ids;
+    renderHand(cur, cssPx('--cw', 70));
+    if (changed) { Sfx.click(); if (session && session.localReorder) session.localReorder(ids); }
+  }
+
+  /* the deal: all the cards fly one by one from the middle to the players, turn by turn */
+  async function dealAnim(v, ev) {
+    var tc = rectOf($('tableCards')), cw = cssPx('--cw', 70);
+    var from = cardBox({ x: tc.left + tc.width / 2, y: tc.top + tc.height / 2 }, cw);
+    var left = (ev.counts || []).slice(), total = left.reduce(function (a, b) { return a + b; }, 0), seat = ev.first, k = 0, flights = [];
+    var stack = ghost(Cards.back, from, 40);
+    $('game').classList.add('bh-dealing');
+    while (k < total && active()) {
+      if (left[seat] > 0) {
+        left[seat]--;
+        var to = seatCardRect(seat, -1);
+        if (to) {
+          var g = ghost(Cards.back, from, 50 + k);
+          if (k % 3 === 0) Sfx.deal(k % 8);
+          flights.push(glide(g, { left: to.left + (Math.random() * 10 - 5), top: to.top + (Math.random() * 8 - 4), width: to.width, height: to.height }, 360, (Math.random() * 16 - 8)).then((function (gg) { return function () { gg.remove(); }; })(g)));
+        }
+        k++;
+        await wait(45);
+      }
+      seat = (seat + 1) % v.n;
+    }
+    await Promise.all(flights);
+    stack.remove();
+    $('game').classList.remove('bh-dealing');
+  }
+
   function logLine(e) {
     var nm = function (i) { return '<b>' + esc(nameOf(i)) + '</b>'; };
     var me = function (key, i) { return i === cur.mySeat ? key + 'Me' : key; };
@@ -135,6 +224,7 @@
     if (e.k === 'draw') return '👉 ' + t(me('bhLogDraw', e.seat), { name: nm(e.seat), from: nm(e.from) });
     if (e.k === 'drawPair') return '✨ ' + t(me('bhLogDrawPair', e.seat), { name: nm(e.seat), from: nm(e.from), r: rname(e.r) });
     if (e.k === 'out') return '✅ ' + t(me('bhLogOut', e.seat), { name: nm(e.seat) });
+    if (e.k === 'two') return '⚔️ ' + t(me('bhLogTwo', e.seat), { name: nm(e.seat) });
     if (e.k === 'behim') return '🫏 ' + t(me('bhLogBehim', e.seat), { name: nm(e.seat) });
     return '';
   }
@@ -379,16 +469,18 @@
     if (first) buildSeats();
     if (fresh) {
       // the deal: hands come in, then the pairs leave for the pile
+      // the deal: the cards fly one by one from the middle to every player, then my hand turns face up
+      $('game').classList.add('bh-dealing');
       render(v, { pileFrom: 0 });
       Sfx.whoosh();
+      var dl = ev.filter(function (e) { return e.type === 'bhDeal'; })[0];
+      if (dl && !document.hidden) await dealAnim(v, dl);
+      $('game').classList.remove('bh-dealing');
+      if (!live() || cur !== v) return;
       document.querySelectorAll('#myHand .card').forEach(function (el, i) {
-        el.animate([{ transform: 'translateY(-40vh) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: i * 45, easing: 'cubic-bezier(.22,.8,.25,1)', fill: 'backwards' });
-        if (i < 12) Sfx.deal(i);
+        el.animate([{ transform: 'rotateY(90deg)' }, { transform: 'none' }], { duration: 260, delay: i * 40, fill: 'backwards' });
       });
-      document.querySelectorAll('#board .bh-row .card').forEach(function (el, i) {
-        el.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 200 + i * 25, fill: 'backwards' });
-      });
-      await wait(900);
+      await wait(500);
       if (!live() || cur !== v) return;
       await dealPairs(v);
       if (!live() || cur !== v) return;
@@ -397,6 +489,7 @@
     void old;
     ev.forEach(function (e) {
       if (e.type === 'bhOut' && v.phase !== 'matchEnd') { banner('✅ ' + t(e.seat === v.mySeat ? 'bhOutMe' : 'bhOut', { name: nameOf(e.seat) })); if (e.seat === v.mySeat) Sfx.reward(); else Sfx.coin(); }
+      if (e.type === 'bhTwo') setTimeout(function () { banner('⚔️ ' + t(e.seat === v.mySeat ? 'bhTwoMe' : 'bhTwo', { name: nameOf(e.seat) })); }, 900);
       if (e.type === 'bhDraw' && e.from === v.mySeat && !e.pair && e.card) setTimeout(function () { banner(t('bhTakenMe', { name: nameOf(e.seat), r: rname(rk(e.card)) })); }, 50);
     });
     if (v.phase === 'matchEnd') { await loserShow(v); if (live()) showResult(v); }
@@ -456,6 +549,10 @@
   function wire() {
     if (wired) return; wired = true;
     $('tableCards').addEventListener('pointerdown', function (e) { if (active()) onPick(e); });
+    $('myHand').addEventListener('pointerdown', function (e) { if (active()) dragStart(e); });
+    window.addEventListener('pointermove', function (e) { if (drag) dragMove(e); }, { passive: false });
+    window.addEventListener('pointerup', function (e) { if (drag) dragEnd(e); });
+    window.addEventListener('pointercancel', function (e) { if (drag) dragEnd(e); });
     $('emojiBar').addEventListener('click', onEmotePick, true);
     window.addEventListener('resize', function () { if (active() && cur && !busy) render(cur); });
   }
@@ -482,7 +579,7 @@
     push: push,
     detach: function () {
       if (!session && !$('game').classList.contains('mode-behim')) return;
-      gen++;
+      gen++; setGlow(false); if (drag && drag.mark) drag.mark.remove(); drag = null; $('game').classList.remove('bh-dealing');
       session = null; cur = null; queue = []; busy = false; deadline = 0; cancelAnimationFrame(raf);
       document.querySelectorAll('#game .bh').forEach(function (e) { e.remove(); });
       $('game').classList.remove('mode-behim');

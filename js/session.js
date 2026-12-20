@@ -111,6 +111,7 @@
       if (e.type === 'bhDraw') d += 1300 + (e.pair ? 1000 : 0);   // BEHIM: the card flies to the drawer (a pair: on to the pile)
       if (e.type === 'bhPairs') d += 500 + 260 * e.pairs.length; // BEHIM: pairs leave the hands after the deal
       if (e.type === 'bhOut') d += 700;
+      if (e.type === 'bhDeal') d += 900 + 45 * e.n;              // BEHIM: the cards are dealt one by one from the middle
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
     });
@@ -228,6 +229,20 @@
   };
   HostGame.prototype.localTarbeg = function (seen) { return this.tarbeg(this.localSeat, seen); };
 
+  /* BEHIM: a player puts the cards of their hand in another order. Only the views go out again: the turn clock and the
+     computer players' timers keep running. */
+  HostGame.prototype.reorder = function (seat, ids) {
+    if (!this.E.reorder || !this.E.reorder(this.st, seat, ids)) return false;
+    var self = this;
+    this.seats.forEach(function (s, i) {
+      if (s.kind === 'local') self.emit('view', self._view(i));
+      else if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'view', v: self._view(i) });
+    });
+    this.spectators.forEach(function (sp) { if (sp.seat >= 0 && sp.conn && sp.conn.open) sp.conn.send({ t: 'view', v: self._view(sp.seat) }); });
+    return true;
+  };
+  HostGame.prototype.localReorder = function (ids) { return this.reorder(this.localSeat, ids); };
+
   /* CHEAT mode: after every play a "LIAR!" window opens for the others. The host closes it on time (the play stands)
      and lets the computer players decide whether to call LIAR!, after a human-like delay inside the window. */
   HostGame.prototype._cheatWindow = function () {
@@ -277,6 +292,7 @@
     if (msg.t === 'move') this.play(seat, msg.mv);
     else if (msg.t === 'tarbeg') this.tarbeg(seat, +msg.seq);
     else if (msg.t === 'liar') this.liar(seat, +msg.seq);
+    else if (msg.t === 'order' && Array.isArray(msg.ids) && msg.ids.length <= 40) this.reorder(seat, msg.ids);
     else if (msg.t === 'emoji' && typeof msg.e === 'string' && msg.e.length <= 8) this.emoji(seat, msg.e);
     else if (msg.t === 'gift') this.gift(seat, +msg.to, msg.g);
     else if (msg.t === 'music') this.music(seat, msg.id);
@@ -891,6 +907,7 @@
   GuestGame.prototype.localTarbeg =function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
   GuestGame.prototype.localEmoji =function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };
   GuestGame.prototype.localGift = function (to, g) { if (this.conn && this.conn.open) this.conn.send({ t: 'gift', to: to, g: g }); };
+  GuestGame.prototype.localReorder = function (ids) { if (this.conn && this.conn.open) this.conn.send({ t: 'order', ids: ids }); };
   GuestGame.prototype.localMusic = function (id) { if (this.conn && this.conn.open) this.conn.send({ t: 'music', id: id }); };
   GuestGame.prototype.next = function () { /* host drives round flow */ };
   GuestGame.prototype.close = function () {

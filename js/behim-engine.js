@@ -92,7 +92,7 @@
     } while (tries < 500 && st.players.some(function (p) { return p.hand.length < MIN_HAND; }));
     st.pile = []; st.order = []; st.loser = -1; st.winners = null; st.phase = 'play';
     st.log = [{ k: 'start', seat: st.starter }];
-    var events = [{ type: 'roundStart', starter: st.starter }];
+    var events = [{ type: 'roundStart', starter: st.starter }, { type: 'bhDeal', n: 37, first: st.starter, counts: st.players.map(function (p, i) { return p.hand.length + 2 * removed[i].length; }) }];
     removed.forEach(function (pr, seat) {
       if (!pr.length) return;
       pr.forEach(function (x) { st.pile.push(x[0], x[1]); });
@@ -118,8 +118,30 @@
     else { at = Math.floor(Math.random() * (me.hand.length + 1)); me.hand.splice(at, 0, card); } // somewhere in the hand: nobody can follow it
     var events = [{ type: 'bhDraw', seat: seat, from: from, idx: idx, card: card, at: at, pair: mate ? [mate, card] : null }];
     pushLog(st, { k: mate ? 'drawPair' : 'draw', seat: seat, from: from, r: mate ? rankOf(card) : 0 });
-    if (!finishCheck(st, events, from)) st.turn = nextActive(st, seat);
+    if (!finishCheck(st, events, from)) {
+      st.turn = nextActive(st, seat);
+      // only two players left after somebody got out: the one with fewer cards draws first (same number: order as usual)
+      var outNow = events.some(function (e) { return e.type === 'bhOut'; });
+      if (outNow && activeCount(st) === 2) {
+        var two = []; for (var i = 0; i < st.n; i++) if (active(st, i)) two.push(i);
+        var a = st.players[two[0]].hand.length, b = st.players[two[1]].hand.length;
+        if (a !== b) { st.turn = a < b ? two[0] : two[1]; events.push({ type: 'bhTwo', seat: st.turn }); pushLog(st, { k: 'two', seat: st.turn }); }
+      }
+    }
     st.events = events;
+    st.seq++;
+    return true;
+  }
+
+  /* the owner of a hand may put their cards in any order (drag and drop); the player who draws from them sees the same order.
+     Not a turn: it can happen any time, and only changes the order of the same cards. */
+  function reorder(st, seat, ids) {
+    if (st.phase !== 'play' || !(seat >= 0 && seat < st.n) || !Array.isArray(ids)) return false;
+    var h = st.players[seat].hand; ids = ids.map(String);
+    if (ids.length !== h.length || h.some(function (id) { return ids.indexOf(id) < 0; })) return false;
+    if (ids.join() === h.join()) return false;
+    st.players[seat].hand = ids;
+    st.events = [{ type: 'bhOrder', seat: seat }];
     st.seq++;
     return true;
   }
@@ -150,7 +172,7 @@
   }
 
   window.Behim = {
-    createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove,
+    createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, reorder: reorder,
     rankOf: rankOf, newDeck: newDeck, BEHIM: BEHIM, MIN: 3, MAX: 5
   };
 })();
