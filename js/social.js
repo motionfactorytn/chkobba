@@ -158,62 +158,62 @@
   function T_(id, price, file, ar, en, group) { return { id: id, price: price, img: 'assets/tables/' + file, name: { ar: ar, en: en }, group: group || 'design' }; }
   var TABLES = [
     T_('green', 0, 'green.webp', 'الطاولة الخضراء', 'Green table'),
-    T_('red', 5, 'red.webp', 'الطاولة الحمراء', 'Red table'),
-    T_('classic', 15, 'classic.webp', 'الكلاسيكية', 'Classic'),
-    T_('oval', 15, 'oval.webp', 'البيضاوية الذهبية', 'Golden oval'),
-    T_('goldrim', 15, 'goldrim.webp', 'الإطار الذهبي', 'Gold rim'),
-    T_('corners', 15, 'corners.webp', 'الزوايا الذهبية', 'Gold corners'),
-    T_('mint', 20, 'mint.webp', 'الجلد الأخضر', 'Mint leather'),
-    T_('field', 20, 'field.webp', 'الملعب', 'Football field'),
-    T_('cream', 20, 'cream.webp', 'الكريمية', 'Cream'),
-    T_('tricolor', 20, 'tricolor.webp', 'الألوان الثلاثة', 'Tricolor'),
-    T_('aces', 25, 'aces.webp', 'الآسات', 'Four aces'),
-    T_('chkobba', 25, 'chkobba.webp', 'شعار شكبة', 'Chkobba logo'),
+    T_('red', 200, 'red.webp', 'الطاولة الحمراء', 'Red table'),
+    T_('classic', 100, 'classic.webp', 'الكلاسيكية', 'Classic'),
+    T_('oval', 100, 'oval.webp', 'البيضاوية الذهبية', 'Golden oval'),
+    T_('goldrim', 100, 'goldrim.webp', 'الإطار الذهبي', 'Gold rim'),
+    T_('corners', 100, 'corners.webp', 'الزوايا الذهبية', 'Gold corners'),
+    T_('mint', 120, 'mint.webp', 'الجلد الأخضر', 'Mint leather'),
+    T_('field', 120, 'field.webp', 'الملعب', 'Football field'),
+    T_('cream', 120, 'cream.webp', 'الكريمية', 'Cream'),
+    T_('tricolor', 120, 'tricolor.webp', 'الألوان الثلاثة', 'Tricolor'),
+    T_('aces', 130, 'aces.webp', 'الآسات', 'Four aces'),
+    T_('chkobba', 130, 'chkobba.webp', 'شعار شكبة', 'Chkobba logo'),
     // club tables
-    T_('est', 30, 'est.webp', 'الترجي الرياضي', 'Espérance', 'club'),
-    T_('ca', 30, 'ca.webp', 'النادي الإفريقي', 'Club Africain', 'club'),
-    T_('ess', 30, 'ess.webp', 'النجم الساحلي', 'Étoile du Sahel', 'club'),
-    T_('css', 30, 'css.webp', 'النادي الصفاقسي', 'CS Sfaxien', 'club'),
-    T_('st', 30, 'st.webp', 'الملعب التونسي', 'Stade Tunisien', 'club'),
-    T_('usm', 30, 'usm.webp', 'الاتحاد المنستيري', 'US Monastir', 'club'),
-    T_('cab', 30, 'cab.webp', 'النادي البنزرتي', 'CA Bizertin', 'club'),
-    T_('real', 30, 'real.webp', 'ريال مدريد', 'Real Madrid', 'club'),
-    T_('barca', 30, 'barca.jpg', 'برشلونة', 'Barcelona', 'club'),
-    T_('lfc', 30, 'lfc.jpg', 'ليفربول', 'Liverpool', 'club')
+    T_('est', 150, 'est.webp', 'الترجي الرياضي', 'Espérance', 'club'),
+    T_('ca', 150, 'ca.webp', 'النادي الإفريقي', 'Club Africain', 'club'),
+    T_('ess', 150, 'ess.webp', 'النجم الساحلي', 'Étoile du Sahel', 'club'),
+    T_('css', 150, 'css.webp', 'النادي الصفاقسي', 'CS Sfaxien', 'club'),
+    T_('st', 150, 'st.webp', 'الملعب التونسي', 'Stade Tunisien', 'club'),
+    T_('usm', 150, 'usm.webp', 'الاتحاد المنستيري', 'US Monastir', 'club'),
+    T_('cab', 150, 'cab.webp', 'النادي البنزرتي', 'CA Bizertin', 'club'),
+    T_('real', 150, 'real.webp', 'ريال مدريد', 'Real Madrid', 'club'),
+    T_('barca', 150, 'barca.jpg', 'برشلونة', 'Barcelona', 'club'),
+    T_('lfc', 150, 'lfc.jpg', 'ليفربول', 'Liverpool', 'club')
   ];
   function tableName(x) { return x.name[I18n.lang] || x.name.ar; }
   // Card backs: every skin has a normal back and a chkobba-pile version (assets/cards/back[-skin][-chkobba].png).
   var BACKS = [
     { id: 'classic', price: 0 },
-    { id: 'yellow', price: 10 },
-    { id: 'red', price: 10 },
-    { id: 'navy', price: 10 },
-    { id: 'mosaic', price: 15, name: { ar: 'الفسيفساء', en: 'Mosaic' } },
-    { id: 'suits', price: 15, name: { ar: 'الأشكال', en: 'Suits' } },
-    { id: 'pixel', price: 15, name: { ar: 'البكسل', en: 'Pixel suits' } },
-    { id: 'pink', price: 15, name: { ar: 'الوردي', en: 'Pink' } },
-    { id: 'goldstar', price: 15, name: { ar: 'النجمة الذهبية', en: 'Gold star' } },
-    { id: 'navystar', price: 15, name: { ar: 'النجمة الكحلية', en: 'Navy star' } },
-    { id: 'shards', price: 20, name: { ar: 'الشظايا', en: 'Shards' } }
+    { id: 'yellow', price: 20 },
+    { id: 'red', price: 20 },
+    { id: 'navy', price: 20 },
+    { id: 'mosaic', price: 30, name: { ar: 'الفسيفساء', en: 'Mosaic' } },
+    { id: 'suits', price: 30, name: { ar: 'الأشكال', en: 'Suits' } },
+    { id: 'pixel', price: 30, name: { ar: 'البكسل', en: 'Pixel suits' } },
+    { id: 'pink', price: 30, name: { ar: 'الوردي', en: 'Pink' } },
+    { id: 'goldstar', price: 30, name: { ar: 'النجمة الذهبية', en: 'Gold star' } },
+    { id: 'navystar', price: 30, name: { ar: 'النجمة الكحلية', en: 'Navy star' } },
+    { id: 'shards', price: 40, name: { ar: 'الشظايا', en: 'Shards' } }
   ];
   // Animated emotes (sprite strips in assets/emotes, 23 frames each). Owned id = 'e-' + emote.
   // frames = sprite frames, dur = seconds for one play, loops = plays per send, sound = has assets/emotes/<id>.mp3
   var ANIM = [
-    { id: 'haah', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'HAAH' },
-    { id: 'haha', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'HAHA' },
-    { id: 'hmm', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'HMMM' },
-    { id: 'puff', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'PUFF' },
-    { id: 'wa33', price: 20, frames: 23, dur: 0.96, loops: 2, name: 'WA33' },
+    { id: 'haah', price: 40, frames: 23, dur: 0.96, loops: 2, name: 'HAAH' },
+    { id: 'haha', price: 40, frames: 23, dur: 0.96, loops: 2, name: 'HAHA' },
+    { id: 'hmm', price: 40, frames: 23, dur: 0.96, loops: 2, name: 'HMMM' },
+    { id: 'puff', price: 40, frames: 23, dur: 0.96, loops: 2, name: 'PUFF' },
+    { id: 'wa33', price: 40, frames: 23, dur: 0.96, loops: 2, name: 'WA33' },
     // animated stickers with their own sound (10 fps, length matches the sound)
-    { id: 'g61', price: 30, frames: 50, dur: 5.17, loops: 1, sound: true, name: 'GE61' },
-    { id: 'g62', price: 30, frames: 41, dur: 4.21, loops: 1, sound: true, name: 'GE62' },
-    { id: 'g63', price: 30, frames: 39, dur: 4.08, loops: 1, sound: true, name: 'GE63' },
-    { id: 'g64', price: 30, frames: 52, dur: 5.36, loops: 1, sound: true, name: 'GE64' },
-    { id: 'g65', price: 30, frames: 29, dur: 3.06, loops: 1, sound: true, name: 'GE65' },
-    { id: 'g66', price: 30, frames: 25, dur: 2.66, loops: 1, sound: true, name: 'GE66' },
-    { id: 'g67', price: 30, frames: 46, dur: 4.75, loops: 1, sound: true, name: 'GE67' },
-    { id: 'g610', price: 30, frames: 53, dur: 5.46, loops: 1, sound: true, name: 'GE610' },
-    { id: 'g611', price: 30, frames: 22, dur: 2.38, loops: 1, sound: true, name: 'GE611' }
+    { id: 'g61', price: 60, frames: 50, dur: 5.17, loops: 1, sound: true, name: 'GE61' },
+    { id: 'g62', price: 60, frames: 41, dur: 4.21, loops: 1, sound: true, name: 'GE62' },
+    { id: 'g63', price: 60, frames: 39, dur: 4.08, loops: 1, sound: true, name: 'GE63' },
+    { id: 'g64', price: 60, frames: 52, dur: 5.36, loops: 1, sound: true, name: 'GE64' },
+    { id: 'g65', price: 60, frames: 29, dur: 3.06, loops: 1, sound: true, name: 'GE65' },
+    { id: 'g66', price: 60, frames: 25, dur: 2.66, loops: 1, sound: true, name: 'GE66' },
+    { id: 'g67', price: 60, frames: 46, dur: 4.75, loops: 1, sound: true, name: 'GE67' },
+    { id: 'g610', price: 60, frames: 53, dur: 5.46, loops: 1, sound: true, name: 'GE610' },
+    { id: 'g611', price: 60, frames: 22, dur: 2.38, loops: 1, sound: true, name: 'GE611' }
   ];
   function animById(id) { return ANIM.filter(function (a) { return a.id === id; })[0]; }
   // Built-in emotes are sprite strips; emotes added from the dashboard are animated GIF/WebP images (a.url).
@@ -834,9 +834,11 @@
   var Jukebox = {
     MAX_MS: MAX_MS, PRICE: MUSIC_PRICE,
     parseId: parseId,
+    // the Android app (Google Play) has no YouTube music: the button is hidden and songs from other players are not played
+    off: function () { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); },
     current: function () { return yt.id ? { id: yt.id, by: yt.by } : null; },
     play: function (id, byName, mine) {
-      if (!parseId(id)) return;
+      if (!parseId(id) || Jukebox.off()) return;
       Jukebox.stop(true);
       yt.id = id; yt.by = byName; yt.mine = !!mine; yt.endAt = Date.now() + MAX_MS;
       Music.quiet(true);

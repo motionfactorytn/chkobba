@@ -896,6 +896,7 @@
     refreshMenu();
     GameUI.init();
     Social.applyTable();
+    if (Social.Jukebox.off && Social.Jukebox.off()) document.documentElement.classList.add('in-app'); // Android app: no YouTube music
     if (window.IN_DISCORD) { document.documentElement.classList.add('in-discord'); } // no YouTube jukebox / external links inside Discord
     // Motion Factory account (Supabase + Google). Does nothing if config.js has no keys.
     if (window.Cloud) {

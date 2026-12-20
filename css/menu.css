@@ -799,3 +799,6 @@
   .sheet.play-sheet .seg { padding: 3px; }
   .sheet.play-sheet .field { padding-top: 2px; padding-bottom: 2px; }
 }
+
+/* Android app (Google Play): no YouTube music */
+.in-app #btnMusic, .in-app .jukebox { display: none !important; }
