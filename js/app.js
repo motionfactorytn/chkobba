@@ -333,7 +333,7 @@
   /* ---------- mode select ---------- */
   var chosenMode = 'classic';
   function updateModeDesc() {
-    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : t('md_' + chosenMode);
+    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : chosenMode === 'behim' ? t('bhDesc') : t('md_' + chosenMode);
     var ok = $('modeOk'); if (ok) ok.disabled = chosenMode === 'online';
   }
   function selectMode(m) {
@@ -347,9 +347,10 @@
     else if (chosenMode === 'shop') Social.openShop();
     else if (chosenMode === 'm50') openM50();
     else if (chosenMode === 'cheat') openCheat();
+    else if (chosenMode === 'behim') openBehim();
   }
 
-  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); }
+  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); BehimUI.relabel(); }
   function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
 
   // How to play: one tab per game (with its card picture), each game explained on its own, and the credits footer
@@ -358,6 +359,9 @@
     { id: 'm50', img: 'assets/ui/tile-m50.png', name: 'm5Name', html: 'm5RulesHtml' },
     { id: 'cheat', img: 'assets/ui/tile-cheat.png', name: 'cxName', html: 'cxRulesHtml' }
   ];
+  // BEHIM is tried in Discord first: its card (and its rules tab) only show there (and on the test computer)
+  var BEHIM_ON = !!window.IN_DISCORD || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' });
   var DISCORD_INVITE = 'https://discord.gg/WxdVM9mt6w';
   var DISCORD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
   function openRules(tab) {
@@ -385,6 +389,7 @@
     GameUI.detach();
     M50UI.detach();
     CheatUI.detach();
+    BehimUI.detach();
     Spect.stop(); Spect.reset(); // not watching any more, no eye
     Social.setRoomSkin(null); // back to my own table (a room may have shown the host's)
     if (solo) { solo.destroy(); solo = null; }
@@ -590,6 +595,83 @@
     }
   }
 
+  /* ---------- BEHIM (بهيم): 3 to 5 players, draw from the player on your right, the last with the King of hearts loses ---------- */
+  var BH_PLAYERS = [{ v: 3, l: '3' }, { v: 4, l: '4' }, { v: 5, l: '5' }];
+  function openBehim() {
+    var n = S.bhn >= 3 && S.bhn <= 5 ? S.bhn : 4;
+    var html = '<h2>' + t('bhName') + '</h2><p class="sheet-note">' + t('bhDesc') + '</p>' +
+      '<div class="field"><label>' + t('m5Players') + '</label>' + seg('bhn', BH_PLAYERS, n) + '</div>' +
+      '<div class="sheet-actions"><button class="btn green" id="bhSolo">' + t('vsComputer') + '</button><button class="btn" id="bhFriends">' + t('m5Friends') + '</button></div>' +
+      '<p class="sheet-note"><a href="#" id="bhHowTo">' + t('howTo') + '</a></p>';
+    Modal.open(html, { cls: 'play-sheet',
+      onMount: function (sh) {
+        wireSeg(sh, 'bhn', function (v) { S.bhn = v; save(); });
+        sh.querySelector('#bhSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startBehimSolo(); };
+        sh.querySelector('#bhFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openBehimFriend(); };
+        sh.querySelector('#bhHowTo').onclick = function (e) {
+          e.preventDefault();
+          Modal.open('<h2>' + t('bhName') + '</h2><div class="rules">' + t('bhRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="bhBack">' + t('ok') + '</button></div>', {
+            wide: true, onMount: function (s2) { s2.querySelector('#bhBack').onclick = openBehim; }
+          });
+        };
+      }
+    });
+  }
+  function startBehimSolo() {
+    cleanup();
+    var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; });
+    var me = window.Cloud && Cloud.user && Cloud.user(), n = S.bhn >= 3 && S.bhn <= 5 ? S.bhn : 4;
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
+    for (var i = 1; i < n; i++) seats.push({ name: names[i], kind: 'bot' });
+    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.Behim });
+    BehimUI.attach(solo, { canNext: true, onLeave: toMenu });
+    show('game');
+    solo.start();
+  }
+  function openBehimFriend() {
+    var dcode = window.IN_DISCORD ? discordRoomCode() : null;
+    if (dcode) dcode = dcode + '-BH'; // its own room per voice channel, apart from the other games
+    var html = '<h2>' + t('bhName') + ' · ' + t('m5Friends') + '</h2>' +
+      '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="bhNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      '<button class="btn green wide" id="bhCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
+      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="bhErr"></div>';
+    Modal.open(html, { cls: 'play-sheet',
+      onMount: function (sh) {
+        var nameIn = sh.querySelector('#bhNameIn');
+        sh.querySelector('#bhCreate').onclick = function () {
+          Sfx.unlock();
+          var nm = nameIn.value.trim().slice(0, 16);
+          if (!nm) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+          S.name = nm; save(); refreshMenu();
+          if (dcode) { sh.querySelector('#bhErr').innerHTML = '<div class="spinner"></div>' + t('connecting'); createRoom(dcode, function () { joinRoom(dcode, function (k) { sh.querySelector('#bhErr').textContent = t(k); }); }, 'behim'); }
+          else { Modal.close(); createRoom(null, null, 'behim'); }
+        };
+        if (!S.name) nameIn.focus();
+      }
+    });
+  }
+  function renderBehimLobby(st, c) {
+    if (st.isHost && room) {
+      var members = st.seats.filter(function (s) { return s.kind === 'human'; }).length;
+      var items = BH_PLAYERS.map(function (x) { return { v: x.v, l: x.l, disabled: x.v < members }; });
+      c.innerHTML = '<div class="m5-lobby-tag bh-tag">' + t('bhName') + '</div>' +
+        '<div class="field"><label>' + t('m5Players') + '</label>' + seg('bhn', items, st.mode) + '</div>' +
+        '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
+        (room.canStart() ? '<div class="lobby-wait">' + t('m5BotsFill') + '</div>' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
+      wireSeg(c, 'bhn', function (v) { room.setMode(v); });
+      c.querySelector('#btnStartOnline').onclick = function () {
+        Sfx.unlock(); Sfx.click();
+        var game = room.startGame(S.level);
+        if (!game) return;
+        BehimUI.attach(game, { canNext: true, onLeave: toMenu });
+        show('game');
+        game.start();
+      };
+    } else {
+      c.innerHTML = '<div class="m5-lobby-tag bh-tag">' + t('bhName') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' + t('m5Players') + ': <bdi dir="ltr">' + st.mode + '</bdi></small></div>';
+    }
+  }
+
   // Discord Activity: everyone in the same voice channel shares Discord's instance_id → same room code.
   function discordRoomCode() {
     var m = /[?&]instance_id=([^&]+)/.exec(location.search);
@@ -712,18 +794,19 @@
       show('lobby');
     });
     g.on('view', function (v) {
-      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat';
+      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat', behim = v && v.variant === 'behim';
       // a spectator switched player: start the screen again from that player's view
-      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); }
+      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); BehimUI.detach(); }
       if (!attached) {
         attached = true;
         if (spect.on) { var who = spect.list.filter(function (x) { return x.seat === spect.seat; })[0]; Spect.start(who ? who.name : '', choosePlayer, giftAnyone); }
         if (Modal.isOpen()) Modal.close();
-        if (cheat) { CheatUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        if (behim) { BehimUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        else if (cheat) { CheatUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else { GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
       }
-      if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
+      if (behim) BehimUI.push(v); else if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
     });
     g.on('error', function (key) {
       if (guest !== g) return;
@@ -755,6 +838,7 @@
     var c = $('lobbyControls');
     if (st.variant === 'm50') { renderM50Lobby(st, c); return; }
     if (st.variant === 'cheat') { renderCheatLobby(st, c); return; }
+    if (st.variant === 'behim') { renderBehimLobby(st, c); return; }
     if (st.isHost && room) {
       c.innerHTML =
         '<div class="field"><label>' + t('mode') + '</label>' + seg('mode', MODE_ITEMS(!room.canSet1v1()), st.mode) + '</div>' +
@@ -829,6 +913,7 @@
       setInterval(checkNotices, 120000);
       Cloud.onChange(function () { setTimeout(checkNotices, 1500); });
     }
+    if (!BEHIM_ON && $('tileBehim')) $('tileBehim').remove(); // Behim: Discord only for now
     selectMode('classic');
 
     function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }

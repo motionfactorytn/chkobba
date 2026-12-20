@@ -108,6 +108,9 @@
       if (e.type === 'four') d += 1600;                        // CHEAT: four cards fly out of the game
       if (e.type === 'liar') d += 3200 + Math.min(1500, 60 * e.n); // CHEAT: reveal, verdict, the pile flies to the taker
       if (e.type === 'tarbeg') d += 1600 + 200 * e.parts.reduce(function (a, p) { return a + p.cards.length; }, 0);
+      if (e.type === 'bhDraw') d += 1300 + (e.pair ? 1000 : 0);   // BEHIM: the card flies to the drawer (a pair: on to the pile)
+      if (e.type === 'bhPairs') d += 500 + 260 * e.pairs.length; // BEHIM: pairs leave the hands after the deal
+      if (e.type === 'bhOut') d += 700;
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
     });
@@ -365,8 +368,8 @@
     emitter(this);
     var self = this;
     this.name = name;
-    this.variant = variant === 'm50' || variant === 'cheat' ? variant : 'classic';
-    this.mode = this.variant === 'cheat' ? 4 : 2; // CHEAT rooms: always 4 seats
+    this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' ? variant : 'classic';
+    this.mode = this.variant === 'cheat' || this.variant === 'behim' ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start)
     this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
@@ -590,7 +593,7 @@
   };
 
   HostRoom.prototype._seatOrder = function () {
-    if (this.variant !== 'classic') return [0, 1, 2, 3].slice(0, this.mode); // -50 / CHEAT: seats in join order
+    if (this.variant !== 'classic') return [0, 1, 2, 3, 4].slice(0, this.mode); // -50 / CHEAT / BEHIM: seats in join order
     return this.mode === 4 ? [0, 2, 1, 3] : [0, 1];
   };
 
@@ -615,6 +618,7 @@
   HostRoom.prototype.setMode = function (mode) {
     if (this.game) return;
     if (this.variant === 'cheat') return; // always 4
+    if (this.variant === 'behim') { if (mode >= 3 && mode <= 5 && mode >= this.members.length) { this.mode = mode; this._broadcast(); } return; }
     if (this.variant === 'm50') { if ((mode === 2 || mode === 4) && mode >= this.members.length) { this.mode = mode; this._broadcast(); } return; }
     if (mode === 2 && !this.canSet1v1()) return;
     this.mode = mode; this._broadcast();
@@ -648,7 +652,7 @@
     seats.forEach(function (s, i) { if (s.member) s.member.seat = i; });
     var specs = this.spectators;
     this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
-      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : undefined });
+      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : this.variant === 'behim' ? window.Behim : undefined });
     this.game.spectators = specs;
     var self = this;
     specs.forEach(function (sp) { self._specList(sp); }); // those waiting can now pick a player
@@ -812,15 +816,18 @@
       if (p.to !== self.cid && p.to !== '*') return;
       var d = p.d;
       if (!d || typeof d !== 'object') return;
+      if (!opened) {
+        // only the host may connect me: its answer to my join, or its "I am the host" announcement. (Before this check
+        // any first message — another guest's "__join" or a new host's "__probe" — made me connect to the wrong person.)
+        if (d.t === '__ack' || d.t === '__hostHere') connectTo(p.from);
+        return;
+      }
+      if (p.from !== hostCid) return; // connected: only the host talks to me (nobody else can fake views or close my room)
       if (d.t === '__hostClose' || d.t === '__bye') {
         if (!self.closed) { self.closed = true; self.emit('hostLeft'); }
         return;
       }
-      if (!opened) {
-        connectTo(p.from);
-        if (d.t === '__ack') return;
-      }
-      if (d.t === '__ack') return;
+      if (d.t === '__ack' || d.t === '__hostHere') return;
       self._handleMsg(d);
     });
 

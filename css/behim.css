@@ -1,0 +1,142 @@
+/* ============ BEHIM (بهيم) ============
+   Draws on the classic table (#game) with the class "mode-behim"; every rule here is scoped to it,
+   so the other games look exactly as before. */
+
+/* classic pieces this mode does not use (the music button stays) */
+#game.mode-behim .scoreboard, #game.mode-behim .play-btn, #game.mode-behim .deck { display: none !important; }
+#game.mode-behim .avatar { overflow: hidden; }
+.bh-photo { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+#game.mode-behim .bh-rules { font-weight: 900; font-size: 20px; color: #fff; }
+
+/* seats: 3 = me, left, right · 4 = + top · 5 = me, left, top-left, top-right, right */
+#game.mode-behim .seat.bh-tl { left: 30%; }
+#game.mode-behim .seat.bh-tr { left: 70%; }
+.bh-count {
+  position: absolute; z-index: 4; right: -6px; bottom: -4px; min-width: 28px; padding: 2px 7px; border-radius: 99px;
+  background: #1d1d2b; color: #fff; font-weight: 900; font-size: 14px; text-align: center; direction: ltr;
+  box-shadow: 0 0 0 2px #ffb347, 0 3px 6px rgba(0, 0, 0, .4);
+}
+#game.mode-behim .seat.bh-done .avatar { box-shadow: 0 0 0 4px #7dff4a, 0 0 22px rgba(125, 255, 74, .8); }
+#game.mode-behim .seat.bh-done .bh-count { background: #1d7a2a; }
+#game.mode-behim .seat.bh-loser .avatar { box-shadow: 0 0 0 4px #ff6a4d, 0 0 26px rgba(255, 106, 77, .9); }
+
+/* each player's cards: face down, side by side in front of them */
+.bh-row { position: absolute; top: 100%; display: flex; margin-top: 4px; pointer-events: none; direction: ltr; }
+.seat.bh-top .bh-row, .seat.bh-tl .bh-row, .seat.bh-tr .bh-row { left: 50%; transform: translateX(-50%); }
+.seat.bh-left .bh-row { left: 0; }
+.seat.bh-right .bh-row { right: 0; }
+.bh-row .card { flex: none; width: calc(var(--cw) * .5); height: calc(var(--cw) * .7); margin-left: calc(var(--cw) * -.3); transition: transform .2s; }
+.bh-row .card:first-child { margin-left: 0; }
+.bh-row .card > img { border-radius: 5px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+.bh-row.bh-target .card > img { filter: drop-shadow(0 0 0 #ffd257) drop-shadow(0 0 7px rgba(255, 210, 87, .95)); }
+.bh-row.bh-target { animation: bhNudge 1.1s ease-in-out infinite; }
+@keyframes bhNudge { 50% { transform: translate(var(--tx, 0), -3px); } }
+.seat.bh-top .bh-row.bh-target, .seat.bh-tl .bh-row.bh-target, .seat.bh-tr .bh-row.bh-target { --tx: -50%; }
+
+/* the middle: the cards to draw from (on my turn), then the pairs that left the game, face up */
+#game.mode-behim .table-cards { display: flex; justify-content: center; align-items: center; }
+.bh-center { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.bh-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 14px 12px; border-radius: 18px;
+  background: rgba(0, 0, 0, .32); box-shadow: inset 0 0 0 2px rgba(255, 210, 87, .55), 0 0 22px rgba(255, 210, 87, .35); }
+.bh-picklbl { color: #ffe27a; font-weight: 900; font-size: 14px; text-shadow: 0 2px 3px rgba(0, 0, 0, .5); }
+.bh-pickrow { display: flex; direction: ltr; }
+.bh-pickc { flex: none; width: var(--w); height: calc(var(--w) * 1.42); margin: 0; margin-left: var(--ml); padding: 0; border: 0; background: none; cursor: pointer;
+  animation: bhIn .35s var(--d, 0ms) both cubic-bezier(.22, .8, .25, 1); }
+.bh-pickc > img { width: 100%; height: 100%; border-radius: 8px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45)); transition: transform .15s; }
+.bh-pickc:hover > img, .bh-pickc:focus-visible > img { transform: translateY(-14%); filter: drop-shadow(0 0 0 #ffd257) drop-shadow(0 0 10px rgba(255, 210, 87, .95)); }
+.bh-pickc.bh-taken > img { visibility: hidden; }
+.bh-pickc:disabled { cursor: default; }
+@keyframes bhIn { from { opacity: 0; transform: translateY(18px) scale(.8); } }
+
+.bh-pile { position: relative; width: var(--cw); height: calc(var(--cw) * 1.42); }
+.bh-pile .card { position: absolute; inset: 0; transform: translate(calc(var(--k) * 2px), calc(var(--k) * -1.5px)) rotate(var(--r)); }
+.bh-pile .card > img { border-radius: 8px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .4)); }
+.bh-empty {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 6px; text-align: center; border-radius: 10px;
+  border: 2px dashed rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .7); font-size: 12px; font-weight: 900;
+}
+.bh-pcount { position: absolute; z-index: 9; left: 50%; bottom: -12px; transform: translateX(-50%); white-space: nowrap;
+  padding: 1px 10px; border-radius: 99px; background: rgba(0, 0, 0, .65); color: #fff; font-weight: 900; font-size: 13px; direction: ltr; }
+
+/* my hand: face up, not sorted */
+#game.mode-behim .my-hand { flex-wrap: nowrap; justify-content: center; }
+#game.mode-behim .my-hand .bh-card { width: var(--w); height: calc(var(--w) * 1.42); margin: 0; margin-inline-start: var(--ml); flex: none; }
+#game.mode-behim .my-hand .bh-card { margin-left: var(--ml); margin-inline-start: 0; }
+#game.mode-behim .my-hand { direction: ltr; }
+
+/* history (top bar) */
+#game.mode-behim .bh-log {
+  flex: 1 1 auto; min-width: 0; max-width: min(46vw, 420px); margin: 0 8px; padding: 4px 10px; border-radius: 12px;
+  background: rgba(0, 0, 0, .35); color: #fff; font-size: 12px; line-height: 1.45; overflow: hidden;
+}
+#game.mode-behim .bh-log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
+#game.mode-behim .bh-log div:last-child { opacity: 1; }
+#game.mode-behim .bh-log b { color: #ffe27a; }
+@media (max-width: 560px) { #game.mode-behim .bh-log { font-size: 10.5px; max-width: 52vw; } #game.mode-behim .bh-log div:nth-last-child(n+3) { display: none; } }
+
+/* the end: the King of hearts and the donkey */
+.card-ghost.bh-kingfly { filter: drop-shadow(0 0 18px rgba(255, 106, 77, .9)); }
+.bh-donkey { position: fixed; z-index: 60; left: 50%; top: 66%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center;
+  font-size: 64px; line-height: 1; animation: bhPop .5s cubic-bezier(.2, 1.6, .4, 1) both; pointer-events: none; }
+.bh-donkey b { margin-top: 6px; padding: 4px 16px; border-radius: 99px; background: rgba(90, 20, 5, .85); color: #fff; font-size: 20px; font-weight: 900;
+  box-shadow: 0 0 0 2px #ff6a4d, 0 6px 14px rgba(0, 0, 0, .5); white-space: nowrap; }
+@keyframes bhPop { from { opacity: 0; transform: translate(-50%, -50%) scale(.3); } }
+
+/* result sheet: orange like its menu card */
+.sheet.score.sc-behim {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='92'%3E%3Cg fill='%23ffffff' fill-opacity='.1' font-size='26' font-family='Arial'%3E%3Ctext x='6' y='30'%3E%E2%99%A0%3C/text%3E%3Ctext x='52' y='30'%3E%E2%99%A5%3C/text%3E%3Ctext x='29' y='77'%3E%E2%99%A6%3C/text%3E%3Ctext x='75' y='77'%3E%E2%99%A3%3C/text%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .22), transparent 60%), linear-gradient(180deg, #e8a443, #b8701c 55%, #7a430c);
+  box-shadow: inset 0 0 0 3px rgba(255, 220, 160, .55), 0 8px 0 #4a2706, 0 24px 60px rgba(0, 0, 0, .6);
+}
+.sheet.score.sc-behim .sheet-note { display: table; margin-left: auto; margin-right: auto; padding: 3px 12px; border-radius: 99px; background: rgba(0, 0, 0, .28); color: #fff; opacity: 1; }
+.bh-bigking { position: relative; width: 96px; margin: 6px auto 10px; animation: bhPop2 .6s cubic-bezier(.2, 1.6, .4, 1) both; }
+.bh-bigking img { width: 100%; border-radius: 8px; transform: rotate(-6deg); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45)); }
+.bh-bigking span { position: absolute; right: -34px; bottom: -10px; font-size: 48px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5)); }
+@keyframes bhPop2 { from { opacity: 0; transform: scale(.4) rotate(-20deg); } }
+.bh-rlist { display: flex; flex-direction: column; gap: 6px; margin: 10px auto 4px; max-width: 420px; }
+.bh-rrow { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 14px; background: rgba(0, 0, 0, .28); color: #fff;
+  animation: bhIn .4s var(--d, 0s) both; }
+.bh-rrow b { flex: 1; text-align: start; }
+.bh-rrow.me b { color: #b9ff8a; }
+.bh-rrow.bad { background: rgba(110, 20, 5, .55); box-shadow: inset 0 0 0 2px #ff6a4d; }
+.bh-rav { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; color: #3a2400; font-weight: 900; font-size: 18px; flex: none; }
+.bh-rtag { font-size: 13px; font-weight: 900; padding: 2px 8px; border-radius: 99px; background: rgba(0, 0, 0, .3); white-space: nowrap; }
+.bh-rcoins { font-weight: 900; white-space: nowrap; direction: ltr; }
+
+/* phone held sideways: smaller middle */
+@media (orientation: landscape) and (max-height: 520px) {
+  .bh-center { gap: 6px; }
+  .bh-pick { padding: 4px 10px 8px; }
+  .bh-picklbl { font-size: 12px; }
+  #game.mode-behim .table-zone { top: calc(46% - 14px); }
+}
+/* portrait: the side players higher, so their cards stay off the middle */
+@media (orientation: portrait) {
+  #game.mode-behim .seat.bh-left, #game.mode-behim .seat.bh-right { top: 30%; }
+  #game.mode-behim .seat.bh-tl { left: 27%; }
+  #game.mode-behim .seat.bh-tr { left: 73%; }
+}
+
+/* history under the ✕ ♫ ? buttons, so it never covers a player at the top */
+#game.mode-behim .hud .bh-log { grid-column: 1 / 3; grid-row: 2; justify-self: start; margin: 4px 0 0 6px; max-width: min(380px, calc(50vw - var(--av) / 2 - 24px)); }
+#game.mode-behim:has(.bh-tl) .hud .bh-log { max-width: min(380px, calc(30vw - var(--av) / 2 - 20px)); }
+@media (orientation: portrait) {
+  /* players at the top go below the buttons and the history */
+  #game.mode-behim .seat.bh-top, #game.mode-behim .seat.bh-tl, #game.mode-behim .seat.bh-tr { top: calc(110px + var(--safe-t)); }
+  #game.mode-behim .my-hand { margin-bottom: calc(48px + var(--safe-b)); }
+  /* the middle sits lower, between the side players' cards and my hand */
+  #game.mode-behim .table-zone { top: 61%; }
+  #game.mode-behim .seat.bh-bottom { transform: translateY(-16px); }
+  #game.mode-behim .hud .bh-log, #game.mode-behim:has(.bh-tl) .hud .bh-log { max-width: calc(100vw - 150px); }
+  #game.mode-behim .seat.bh-left, #game.mode-behim .seat.bh-right { top: 36%; }
+}
+
+/* phone held sideways: the pairs pile beside the cards to pick (one row), a 2-line history */
+@media (orientation: landscape) and (max-height: 520px) {
+  .bh-center { flex-direction: row; align-items: center; gap: 14px; }
+  .bh-pick { order: 2; gap: 2px; }
+  .bh-pile { order: 1; width: calc(var(--cw) * .85); height: calc(var(--cw) * .85 * 1.42); }
+  #game.mode-behim .table-zone { top: calc(46% + 5px); }
+  #game.mode-behim .hud .bh-log div:nth-last-child(n+3) { display: none; }
+  #game.mode-behim .hud .bh-log { font-size: 10.5px; padding: 2px 8px; }
+}
