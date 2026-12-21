@@ -42,6 +42,7 @@
       <li>داخل Discord: معرّف الجلسة الذي يرسله Discord لربط اللاعبين في نفس القناة الصوتية.</li>
       <li>بدون تسجيل الدخول تبقى بيانات اللعب على جهازك فقط.</li><li>الأصدقاء (لأصحاب الحسابات): رمز الصداقة الخاص بك، وقائمة أصدقائك، وطلبات الصداقة، واللاعبون الذين حظرتهم، والبلاغات التي ترسلها.</li>
       <li>في تطبيق أندرويد فقط: معرّف الإعلانات الخاص بجهازك (Advertising ID)، يستعمله Google AdMob لعرض الإعلانات بمكافأة.</li>
+<li>في تطبيق أندرويد فقط، إذا وافقت على الإشعارات: رمز الإشعارات الخاص بجهازك (Firebase Cloud Messaging) ولغة اللعبة، لنرسل لك إشعار «مباريات مباشرة» عندما يفتح لاعب غرفة عامة. يمكنك إيقافها في إعدادات اللعبة فيُحذف الرمز.</li>
     </ul>
     <h3>كيف نستعملها</h3>
     <ul>
@@ -55,6 +56,7 @@
       <li>Supabase: لحفظ الحسابات وبيانات اللعب (سيرفرات في أوروبا).</li>
       <li>Google: لتسجيل الدخول.</li>
       <li>Google AdMob: للإعلانات بمكافأة في تطبيق أندرويد. يطلب موافقتك في الدول التي يفرض فيها القانون ذلك، وتطبَّق عليه <a href="https://policies.google.com/technologies/ads">سياسة Google للإعلانات</a>.</li>
+<li>Google Firebase Cloud Messaging: لإرسال إشعارات «مباريات مباشرة» إلى تطبيق أندرويد (لمن وافق عليها فقط).</li>
       <li>Discord: لتشغيل اللعبة كـ Activity داخل القنوات الصوتية.</li>
       <li>Supabase Realtime: لربط اللاعبين في الغرف وقائمة الغرف العامة وإيصال الدعوات. وكاحتياط فقط PeerJS (WebRTC)، وفيه يمكن للاعبين في غرفتك ولخدمة الربط رؤية عنوان الشبكة (IP).</li>
       <li>YouTube: في الموقع وDiscord فقط (ليس في تطبيق أندرويد)، عندما يختار لاعب أغنية في الغرفة، وتطبَّق سياسة YouTube على الفيديو.</li>
@@ -78,6 +80,7 @@
       <li>Inside Discord: the activity instance id Discord provides, used to put players of the same voice channel together.</li>
       <li>Without signing in, your game data stays only on your device.</li><li>Friends (accounts only): your friend code, your friends list, friend requests, the players you blocked and the reports you send.</li>
       <li>In the Android app only: your device's advertising ID, used by Google AdMob to show rewarded ads.</li>
+<li>In the Android app only, if you accept notifications: your device's notification token (Firebase Cloud Messaging) and the game language, to send you a "live games" notification when a player opens a public room. Turn it off in the game settings and the token is deleted.</li>
     </ul>
     <h3>How we use it</h3>
     <ul>
@@ -91,6 +94,7 @@
       <li>Supabase — stores accounts and game data (EU servers).</li>
       <li>Google Sign-In — to log you in.</li>
       <li>Google AdMob — rewarded ads in the Android app. It asks for your consent where the law requires it; <a href="https://policies.google.com/technologies/ads">Google's advertising policy</a> applies.</li>
+<li>Google Firebase Cloud Messaging — sends the "live games" notifications to the Android app (only to players who accepted them).</li>
       <li>Discord — to run the game as an Activity in voice channels.</li>
       <li>Supabase Realtime — connects the players of a room, lists the public rooms and delivers invitations. As a fallback only, PeerJS (WebRTC), where players in your room and the connection service can see your network (IP) address.</li>
       <li>YouTube — on the website and Discord only (not in the Android app), when a player picks a song in a room; YouTube's privacy policy applies to that video.</li>

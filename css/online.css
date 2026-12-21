@@ -114,3 +114,6 @@
 .ol-live-games img { width: 22px; height: 32px; object-fit: cover; border-radius: 5px; }
 @keyframes olLivePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @media (orientation: landscape) and (max-height: 500px) { .ol-live-ask > img { width: 60px; } .ol-live-games { margin: 6px 0 8px; } }
+
+/* phone notifications question (Android app) */
+.push-bell { font-size: 54px; line-height: 1; margin: 2px auto 4px; animation: olLivePulse 1.6s ease-in-out infinite; display: inline-block; }

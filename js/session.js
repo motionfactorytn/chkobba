@@ -690,10 +690,21 @@
     if (this._pubCh) { if (this._pubReady) { try { this._pubCh.track(meta); } catch (e) { /* ignore */ } } else this._pubMeta = meta; return; }
     this._pubSb = sb; this._pubMeta = meta;
     var ch = this._pubCh = sb.channel('chkobba-public', { config: { presence: { key: 'r-' + this.code } } });
+    ch.on('presence', { event: 'sync' }, function () { /* keeps presenceState() filled */ });
     ch.subscribe(function (status) {
       if (status !== 'SUBSCRIBED' || self._pubCh !== ch) return;
       self._pubReady = true;
       try { ch.track(self._pubMeta); } catch (e) { /* ignore */ }
+      // was the public list empty before this room? then the phones get the "live games" notification (once)
+      if (!self._pubChecked) {
+        self._pubChecked = true;
+        setTimeout(function () {
+          if (self._pubCh !== ch || self.closed || self.game) return;
+          var st = ch.presenceState ? ch.presenceState() : {}, others = 0;
+          Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { if (m && m.code && m.code !== self.code) others++; }); });
+          if (!others) self.emit('firstPublic', { variant: self.variant, mode: self.mode });
+        }, 2500);
+      }
     });
   };
 

@@ -231,6 +231,11 @@
     },
     debugLog: function () { return dlog.slice(); },
     call: function (name, args) { return rpc(name, args); }, // friends / block / report (js/online.js)
+    // Edge Function with the player's session (notify-room: phones get "live games" when the first public room opens)
+    fn: function (name, body) {
+      if (!sb || !user) return Promise.resolve(null);
+      return sb.functions.invoke(name, { body: body || {} }).then(function (r) { if (r.error) throw r.error; return r.data; });
+    },
     img: img,
     top: function () { return rpc('chk_top').then(function (rows) { (rows || []).forEach(function (r) { r.avatar = img(r.avatar); }); return rows; }); }
   };

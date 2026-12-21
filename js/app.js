@@ -126,6 +126,7 @@
       '<div class="band"><label>' + t('music') + '</label>' + cardRange('volMusic', S.musicVol) + '</div>' +
       '<div class="band"><label>' + t('effects') + '</label>' + cardRange('volSfx', S.sfxVol) + '</div>' +
       '<div class="band slim"><label>' + t('language') + '</label>' + seg('lang', [{ v: 'ar', l: 'العربية' }, { v: 'en', l: 'English' }], I18n.lang) + '</div>' +
+      (window.Push && Push.available() ? '<div class="band slim"><label>🔔 ' + t('pushSet') + '</label>' + seg('push', [{ v: 'on', l: '✓' }, { v: 'off', l: '✕' }], Push.isOn() ? 'on' : 'off') + '</div>' : '') +
       '<div class="sheet-foot"><button class="exit-icon small" id="setCancel" type="button">' + ICONS.door + '</button>' +
       '<button class="btn lime big" id="setSave">' + t('save') + '</button><span class="exit-spacer small"></span></div>' +
       '<div class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">' + t('privacy') + '</a> · <a href="terms.html" target="_blank" rel="noopener">' + t('terms') + '</a></div>';
@@ -143,6 +144,14 @@
         wire('volMusic', 'musicVol', applyVolumes);
         wire('volSfx', 'sfxVol', applyVolumes);
         wireSeg(sh, 'lang', function (v) { I18n.set(v); refreshMenu(); GameUI.relabel(); updateModeDesc(); });
+        wireSeg(sh, 'push', function (v) {
+          Push.set(v === 'on', function (ok) {
+            if (v === 'on' && !ok) { // Android refused (turned off in the phone settings): show it as off
+              sh.querySelectorAll('[data-seg="push"] button').forEach(function (x) { x.classList.toggle('on', x.dataset.v === 'off'); });
+              toast(t('pushDenied'));
+            }
+          });
+        });
         sh.querySelector('#setSave').onclick = function () {
           saved = true; S.lang = I18n.lang; save(); Sfx.click(); Modal.close(); toast(t('savedOk'));
         };
@@ -743,6 +752,8 @@
       var card = Online.requestCard(req, function () { if (room === r) r.accept(req.id); }, function () { if (room === r) r.reject(req.id); });
       reqCards.push(card);
     });
+    // first public room while the list was empty → phones with the app get one notification (the server limits it too)
+    r.on('firstPublic', function (info) { if (window.Cloud && Cloud.fn) Cloud.fn('notify-room', info).catch(function () { /* no notification, the room still works */ }); });
     $('lobbyCode').textContent = '·····';
     function enterLobby() {
       if (Modal.isOpen()) Modal.close();
@@ -928,6 +939,7 @@
       Cloud.init();
       Online.init(); // friends, invitations, who is online
       if (window.IN_DISCORD) setTimeout(function () { Online.liveInvite(); }, 3000); // "there are matches you can join"
+      if (window.Push) Push.init(); // Android app: "live games" phone notifications
       var lp = $('loginPill');
       if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(loginError); };
     }
