@@ -104,3 +104,13 @@
   .ol-rinfo b { font-size: 17px; }
   .ol-gbtn img { width: 40px; height: 58px; }
 }
+
+/* Discord: "live games now" question when the game opens */
+.ol-live-ask { text-align: center; }
+.ol-live-ask > img { width: 92px; border-radius: 12px; display: block; margin: 0 auto 6px; box-shadow: 0 6px 16px rgba(0,0,0,.35); animation: olLivePulse 1.6s ease-in-out infinite; }
+.ol-live-ask h2 { margin: 4px 0 2px; }
+.ol-live-games { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 14px; }
+.ol-live-games span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px; background: linear-gradient(180deg, var(--g1, #4aa8ff), var(--g2, #1c62d6)); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.ol-live-games img { width: 22px; height: 32px; object-fit: cover; border-radius: 5px; }
+@keyframes olLivePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@media (orientation: landscape) and (max-height: 500px) { .ol-live-ask > img { width: 60px; } .ol-live-games { margin: 6px 0 8px; } }

@@ -162,9 +162,48 @@
     if (tab === 'rooms') renderRooms(body, foot); else renderFriends(body, foot);
   }
 
-  function renderRooms(body, foot) {
-    var list = rooms.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
+  function visibleRooms(src) {
+    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
       .sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+  }
+
+  /* ---------- Discord: on opening, "there are matches you can join" ---------- */
+  // Looks at the public room list for a few seconds (without opening the window); if some room still has a free seat, asks.
+  function peekRooms(cb) {
+    var sb = rt(); if (!sb) { cb([]); return; }
+    var ch = sb.channel('chkobba-public', { config: { presence: { key: 'p-' + Math.random().toString(36).slice(2) } } }), done = false, found = [];
+    function finish() { if (done) return; done = true; try { sb.removeChannel(ch); } catch (e) { /* ignore */ } cb(found); }
+    ch.on('presence', { event: 'sync' }, function () {
+      var st = ch.presenceState ? ch.presenceState() : {}, list = [];
+      Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { if (m && m.code) list.push(m); }); });
+      found = visibleRooms(list).filter(function (r) { return (r.n | 0) < (r.variant === 'cheat' ? 4 : r.mode); });
+    });
+    ch.subscribe(function (status) { if (status === 'SUBSCRIBED') { try { ch.track({ viewer: 1 }); } catch (e) { /* ignore */ } } });
+    setTimeout(finish, 4000);
+  }
+  var liveAsked = false;
+  function liveInvite(tries) {
+    if (liveAsked) return;
+    tries = tries || 0;
+    var menu = document.getElementById('menu');
+    if (!menu || !menu.classList.contains('active') || Modal.isOpen()) { if (tries < 6) setTimeout(function () { liveInvite(tries + 1); }, 5000); return; }
+    peekRooms(function (list) {
+      if (liveAsked || !list.length || !menu.classList.contains('active') || Modal.isOpen()) return;
+      liveAsked = true;
+      var games = {}; list.forEach(function (r) { games[r.variant] = 1; });
+      Sfx.reward();
+      Modal.open('<div class="ol-live-ask"><img alt="" src="assets/ui/tile-online.png"><h2>' + t('olLiveQ') + '</h2>' +
+        '<p class="sheet-note">' + t('olLiveSub', { n: list.length }) + '</p>' +
+        '<div class="ol-live-games">' + Object.keys(games).map(function (v) { return '<span class="ol-v-' + v + '"><img alt="" src="assets/ui/' + GAME_IMG[v] + '.png">' + t(GAMES[v]) + '</span>'; }).join('') + '</div>' +
+        '<div class="sheet-actions"><button class="btn green big" id="olLiveGo">' + t('olLiveGo') + '</button><button class="btn ghost" data-close>' + t('olLiveNo') + '</button></div></div>', {
+        cls: 'online-sheet',
+        onMount: function (sh) { sh.querySelector('#olLiveGo').onclick = function () { Sfx.unlock(); Sfx.click(); open('rooms'); }; }
+      });
+    });
+  }
+
+  function renderRooms(body, foot) {
+    var list = visibleRooms(rooms);
     body.innerHTML = list.length ? '<div class="ol-rooms">' + list.map(function (r) {
       var max = r.variant === 'cheat' ? 4 : r.mode, full = r.n >= max;
       return '<div class="ol-room ol-v-' + r.variant + '"><img class="ol-gimg" alt="" src="assets/ui/' + GAME_IMG[r.variant] + '.png">' +
@@ -254,7 +293,9 @@
 
   /* ---------- a player's picture (in a room): add friend / block / report ---------- */
   function playerActionsHtml(uid) {
-    if (!signedIn() || !uid || uid === Cloud.uid()) return '';
+    if (!uid) return '';
+    if (!signedIn()) return '<div class="ol-pa"><span class="ol-pa-tag">🔒 ' + t('fNeedLogin') + '</span></div>'; // signing in now would leave the match
+    if (uid === Cloud.uid()) return '';
     var f = friends.filter(function (x) { return x.uid === uid; })[0];
     var add = blocked[uid] ? '' : f && f.status === 'accepted' ? '<span class="ol-pa-tag">✓ ' + t('fIsFriend') + '</span>' : f ? '<span class="ol-pa-tag">⏳ ' + t('olWaiting') + '</span>' : '<button type="button" class="btn green sm" data-pa="add">➕ ' + t('fAdd') + '</button>';
     return '<div class="ol-pa">' + add + '<button type="button" class="btn ghost sm" data-pa="block">🚫 ' + t(blocked[uid] ? 'olUnblock' : 'fBlock') + '</button><button type="button" class="btn ghost sm" data-pa="report">⚠️ ' + t('fReport') + '</button></div>';
@@ -313,7 +354,7 @@
       Cloud.onChange(function () { if (signedIn()) connect(); else disconnect(); });
       if (signedIn()) connect();
     },
-    open: open, openInvite: openInvite, requestCard: requestCard,
+    open: open, openInvite: openInvite, requestCard: requestCard, liveInvite: liveInvite,
     isBlocked: function (uid) { return !!blocked[uid]; },
     canInvite: function () { return signedIn(); },
     playerActionsHtml: playerActionsHtml, wirePlayerActions: wirePlayerActions

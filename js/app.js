@@ -927,6 +927,7 @@
       Cloud.onChange(function () { refreshAccount(); refreshMenu(); });
       Cloud.init();
       Online.init(); // friends, invitations, who is online
+      if (window.IN_DISCORD) setTimeout(function () { Online.liveInvite(); }, 3000); // "there are matches you can join"
       var lp = $('loginPill');
       if (lp) lp.onclick = function () { Sfx.unlock(); Sfx.click(); Cloud.signIn().catch(loginError); };
     }
