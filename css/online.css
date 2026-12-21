@@ -1,0 +1,106 @@
+/* ============ ONLINE: public rooms, friends, invitations ============
+   Same sheets, buttons and fonts as the rest of the game; each game keeps the colour of its menu card. */
+
+/* the menu card (replaces the black exit card) */
+.mtile.t-online .mlabel { color: #fff; }
+
+/* game colours (same as the mode cards and the result sheets) */
+.ol-v-classic { --g1: #4fbf5a; --g2: #23803a; --g3: #0f3d1b; }
+.ol-v-m50 { --g1: #6f62e0; --g2: #3e34a6; --g3: #17124a; }
+.ol-v-cheat { --g1: #e05a5a; --g2: #a8222f; --g3: #3f0710; }
+.ol-v-behim { --g1: #e8a443; --g2: #b8701c; --g3: #4a2706; }
+
+.sheet.online-sheet { display: flex; flex-direction: column; max-height: min(92vh, 720px); }
+.ol-title { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ol-dot { width: 14px; height: 14px; border-radius: 50%; background: #78ff5a; box-shadow: 0 0 0 3px rgba(120, 255, 90, .3), 0 0 14px #78ff5a; animation: olPulse 1.6s ease-in-out infinite; }
+@keyframes olPulse { 50% { box-shadow: 0 0 0 7px rgba(120, 255, 90, 0), 0 0 18px #78ff5a; } }
+
+.ol-tabs { display: flex; gap: 6px; padding: 4px; margin: 6px 0 10px; border-radius: 16px; background: rgba(0, 0, 0, .25); }
+.ol-tabs button { position: relative; flex: 1; min-height: 42px; border: 0; border-radius: 12px; background: none; color: var(--cream, #fff); font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; }
+.ol-tabs button.on { background: linear-gradient(180deg, #4fa8ff, #1f6fd1); color: #fff; box-shadow: 0 3px 0 #123f7a; }
+.ol-tbadge { display: none; position: absolute; top: -6px; right: 6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: #e8401c; color: #fff; font-style: normal; font-size: 12px; line-height: 20px; box-shadow: 0 0 0 2px #fff; }
+.ol-tbadge.on { display: block; }
+
+.ol-body { flex: 1 1 auto; min-height: 140px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 2px 8px; }
+.ol-foot { flex: none; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .12); }
+.ol-create { width: 100%; }
+
+/* public rooms */
+.ol-rooms { display: flex; flex-direction: column; gap: 8px; }
+.ol-room { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 16px; color: #fff;
+  background: linear-gradient(180deg, var(--g1), var(--g2)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 0 4px 0 var(--g3); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.ol-gimg { width: 40px; height: 58px; object-fit: cover; border-radius: 8px; flex: none; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.ol-rinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: start; }
+.ol-rinfo b { font-family: var(--font-display); font-weight: 400; font-size: 20px; line-height: 1.1; }
+.ol-rinfo span { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-rn { flex: none; padding: 3px 10px; border-radius: 99px; background: rgba(0, 0, 0, .3); font-weight: 900; font-size: 14px; }
+.ol-join { flex: none; min-height: 40px; padding: 0 16px; font-size: 15px; }
+.ol-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 10px; text-align: center; color: var(--cream, #fff); font-size: 34px; }
+.ol-empty b { font-size: 17px; }
+.ol-empty span { font-size: 13px; opacity: .8; }
+
+/* avatars */
+.ol-av { position: relative; display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #9fe0ff, #3fa7f0); color: #0d2a4a; font-weight: 900; font-size: 18px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .6); }
+.ol-av img { width: 100%; height: 100%; object-fit: cover; }
+.ol-av.sm { width: 22px; height: 22px; font-size: 11px; }
+
+/* friends */
+.ol-h { margin: 12px 4px 6px; font-size: 15px; color: #ffe27a; text-align: start; }
+.ol-h small { opacity: .7; }
+.ol-frow { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 10px; margin-bottom: 6px; border-radius: 14px; background: rgba(0, 0, 0, .22); color: #fff; }
+.ol-frow.ol-v-classic, .ol-frow.ol-v-m50, .ol-frow.ol-v-cheat, .ol-frow.ol-v-behim { background: linear-gradient(180deg, var(--g1), var(--g2)); }
+.ol-live { position: absolute; left: 40px; top: 32px; width: 12px; height: 12px; border-radius: 50%; background: #78ff5a; box-shadow: 0 0 0 2px #1d2b3a; }
+.ol-fname { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: start; }
+.ol-fname b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-fname small { font-size: 12px; opacity: .8; }
+.ol-on { color: #9dff7a; font-weight: 900; }
+.btn.sm { min-height: 36px; padding: 0 14px; font-size: 14px; border-radius: 12px; }
+.ol-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff; font-weight: 900; cursor: pointer; }
+.ol-blocked { margin-top: 10px; color: #fff; text-align: start; }
+.ol-blocked summary { cursor: pointer; padding: 6px 4px; font-weight: 900; opacity: .85; }
+.ol-code { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; color: #fff; font-weight: 900; }
+.ol-code b { padding: 3px 12px; border-radius: 10px; background: rgba(0, 0, 0, .35); font-size: 20px; letter-spacing: .12em; color: #ffe27a; }
+.ol-add { display: flex; gap: 8px; }
+.ol-add .input { flex: 1; text-align: center; letter-spacing: .15em; }
+
+/* create a room */
+.ol-games { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 10px; }
+.ol-gbtn { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 92px; padding: 6px 4px 8px; border: 0; border-radius: 14px; cursor: pointer;
+  background: linear-gradient(180deg, var(--g1), var(--g2)); color: #fff; font: inherit; font-weight: 900; font-size: 13px; opacity: .6;
+  box-shadow: 0 4px 0 var(--g3); transition: transform .12s, opacity .12s; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.ol-gbtn img { width: 52px; height: 75px; object-fit: cover; border-radius: 8px; }
+.ol-gbtn.on { opacity: 1; transform: translateY(-3px); box-shadow: 0 0 0 3px #ffe27a, 0 4px 0 var(--g3), 0 0 18px rgba(255, 226, 122, .7); }
+
+/* lobby */
+.ol-pubtag { display: table; margin: 0 auto 8px; padding: 3px 14px; border-radius: 99px; background: linear-gradient(180deg, #4fa8ff, #1f6fd1); color: #fff; font-weight: 900; font-size: 14px; }
+.ol-invbtn { margin-top: 10px; background: linear-gradient(180deg, #4fa8ff, #1f6fd1); color: #fff; box-shadow: 0 5px 0 #123f7a; }
+
+/* add friend / block / report (in a player's gift window) */
+.ol-pa { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .15); }
+.ol-pa-tag { display: inline-flex; align-items: center; padding: 0 12px; min-height: 36px; border-radius: 12px; background: rgba(0, 0, 0, .25); color: #9dff7a; font-weight: 900; font-size: 14px; }
+.ol-reasons { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+
+/* floating cards: an invitation for me / a join request for my room */
+.ol-cards { position: fixed; z-index: 300; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 20px)); pointer-events: none; }
+.ol-card { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px; color: #fff;
+  background: linear-gradient(180deg, #2b6fd6, #163f86); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 0 6px 0 #0c2550, 0 14px 30px rgba(0, 0, 0, .45);
+  animation: olIn .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+.ol-card.out { animation: olOut .3s ease-in both; }
+.ol-card-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: start; }
+.ol-card-txt span { font-size: 13px; opacity: .9; }
+.ol-card-btns { display: flex; gap: 8px; width: 100%; }
+.ol-card-btns .btn { flex: 1; min-height: 38px; font-size: 15px; }
+@keyframes olIn { from { opacity: 0; transform: translateY(-30px) scale(.9); } }
+@keyframes olOut { to { opacity: 0; transform: translateY(-30px) scale(.9); } }
+
+/* phone held sideways: tighter */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sheet.online-sheet { max-height: 94vh; }
+  .ol-tabs { margin: 2px 0 6px; }
+  .ol-tabs button { min-height: 34px; }
+  .ol-gimg { width: 30px; height: 44px; }
+  .ol-room { padding: 5px 8px; }
+  .ol-rinfo b { font-size: 17px; }
+  .ol-gbtn img { width: 40px; height: 58px; }
+}

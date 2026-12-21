@@ -81,11 +81,15 @@
         var instant = Date.now() - t0 < 1500;
         if ((e && e.code !== 'CANCELED') || instant) return ask('onetap');
         throw e;
+      }).catch(function (e) { // the reason is shown to the player (and to us), to know which side refused
+        throw new Error('Google [' + ((e && e.code) || '?') + '] ' + ((e && (e.message || e.errorMessage)) || ''));
       });
     }).then(function (res) {
-      return sb.auth.signInWithIdToken({ provider: 'google', token: res.idToken, nonce: raw });
+      return sb.auth.signInWithIdToken({ provider: 'google', token: res.idToken, nonce: raw }).then(function (r) {
+        if (r.error) throw new Error('Supabase [' + (r.error.status || r.error.code || '?') + '] ' + (r.error.message || ''));
+        return r;
+      });
     }).then(function (r) {
-      if (r.error) throw r.error;
       onSession(r.data && r.data.session);
     });
   }
@@ -226,6 +230,8 @@
         .then(function (r) { if (r.error) throw r.error; return r.data || []; });
     },
     debugLog: function () { return dlog.slice(); },
+    call: function (name, args) { return rpc(name, args); }, // friends / block / report (js/online.js)
+    img: img,
     top: function () { return rpc('chk_top').then(function (rows) { (rows || []).forEach(function (r) { r.avatar = img(r.avatar); }); return rows; }); }
   };
   window.Cloud = Cloud;

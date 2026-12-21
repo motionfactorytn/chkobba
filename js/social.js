@@ -571,9 +571,11 @@
         return '<button type="button" class="gift-btn' + (g.gives ? ' special' : '') + '" data-g="' + id + '"' + (coins < g.price ? ' data-poor="1"' : '') + '>' +
           (g.gives ? '<span class="gives">+' + g.gives + ' ' + t('forThem') + '</span>' : '') +
           '<span class="ge">' + g.e + '</span><b>' + t('g_' + id) + '</b><small>' + COIN + g.price + '</small></button>';
-      }).join('') + '</div><div class="err" id="giftErr"></div>';
+      }).join('') + '</div><div class="err" id="giftErr"></div>' +
+      (window.Online && toUid ? Online.playerActionsHtml(toUid) : ''); // add friend / block / report (players with an account)
     Modal.open(html, {
       onMount: function (sh) {
+        if (window.Online && toUid) Online.wirePlayerActions(sh, toUid, name);
         sh.querySelectorAll('.gift-btn').forEach(function (b) {
           b.onclick = function () {
             Sfx.unlock();
