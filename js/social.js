@@ -379,16 +379,23 @@
     shopView.querySelector('.sp-grid').className = 'sp-grid ' + shopTab;
     if (shopTab === 'free') { renderFree(); return; }
     shopView.querySelector('.sp-grid').innerHTML = items.map(function (it) {
-      var owned = isOwned(it);
-      return '<div class="sp-card' + (it.on ? ' on' : '') + (owned ? ' owned' : '') + '" data-key="' + it.key + '">' +
+      var owned = isOwned(it), star = it.kind === 'emote' && owned, fav = star && isFavEmote(it.anim.id);
+      return '<div class="sp-card' + (it.on ? ' on' : '') + (owned ? ' owned' : '') + (star ? ' has-star' : '') + '" data-key="' + it.key + '">' +
+        (star ? '<button type="button" class="sp-star' + (fav ? ' on' : '') + '" data-fav="' + it.anim.id + '" aria-label="' + t('favAdd') + '" aria-pressed="' + fav + '">★</button>' : '') +
         (it.sound ? '<span class="sp-tag">🔊</span>' : '') + (it.price === 0 ? '<span class="sp-tag free">' + t('free') + '</span>' : '') +
         '<div class="sp-preview">' + it.preview(false) + '</div>' +
         '<div class="sp-info"><b>' + it.name + '</b>' + stateHtml(it) + '</div></div>';
     }).join('');
     shopView.querySelectorAll('.sp-card').forEach(function (c) {
       c.onclick = function (e) {
-        var use = e.target.closest('[data-use]');
+        var use = e.target.closest('[data-use]'), fv = e.target.closest('[data-fav]');
         Sfx.unlock();
+        if (fv) { // the star: in / out of the ★ list
+          var isOn = toggleFav(fv.dataset.fav);
+          fv.classList.toggle('on', isOn); fv.setAttribute('aria-pressed', isOn);
+          if (isOn) Sfx.equip(); else Sfx.click();
+          App.toast(t(isOn ? 'favAdded' : 'favRemoved')); return;
+        }
         if (use) { Sfx.equip(); findItem(use.dataset.use).use(); saveShop(); renderShop(); App.toast(t('equipped')); return; }
         openShopItem(c.dataset.key);
       };
@@ -546,6 +553,14 @@
     renderShop();
   }
   function ownsEmote(id) { return shop.owned.indexOf('e-' + id) >= 0; }
+  // favourites: the ★ list of the emote window in a match (kept on this device)
+  var FAV_KEY = 'chkobba.favEmotes', favs = loadJSON(FAV_KEY, []); if (!Array.isArray(favs)) favs = [];
+  function isFavEmote(id) { return favs.indexOf(id) >= 0 && ownsEmote(id); }
+  function toggleFav(id) {
+    if (!ownsEmote(id)) return false;
+    var i = favs.indexOf(id); if (i >= 0) favs.splice(i, 1); else favs.push(id);
+    saveJSON(FAV_KEY, favs); return i < 0;
+  }
 
   /* ---------------- Gifts ---------------- */
   var GIFTS = {
@@ -969,7 +984,7 @@
   window.Social = {
     Wallet: Wallet, GIFTS: GIFTS, Jukebox: Jukebox, COIN: COIN,
     openShop: openShop, applyTable: applyTable, mySkin: mySkin, setRoomSkin: setRoomSkin,
-    ANIM: ANIM, animById: animById, spriteStyle: spriteStyle, emoteThumb: emoteThumb, emoteSound: emoteSound, addCatalog: addCatalog, ownsEmote: ownsEmote,
+    ANIM: ANIM, animById: animById, spriteStyle: spriteStyle, emoteThumb: emoteThumb, emoteSound: emoteSound, addCatalog: addCatalog, ownsEmote: ownsEmote, isFavEmote: isFavEmote,
     openEmoteShop: function () { openShop('emote'); }, closeShop: closeShop,
     Stats: Stats, Daily: Daily, Missions: Missions, openDaily: openDaily, openMissions: openMissions,
     openGiftPicker: openGiftPicker, openMusicSheet: openMusicSheet, fly: fly,

@@ -103,7 +103,9 @@
     cxLiar: 'assets/sfx/cx-liar.mp3', cxCaught: 'assets/sfx/cx-caught.mp3', cxTruth: 'assets/sfx/cx-truth.mp3',
     // menu / shop sounds
     click: 'assets/sfx/ui-click.mp3', open: 'assets/sfx/ui-open.mp3', swap: 'assets/sfx/ui-switch.mp3', coin: 'assets/sfx/ui-coin.mp3',
-    equip: 'assets/sfx/ui-equip.mp3', unlock: 'assets/sfx/ui-unlock.mp3', reward: 'assets/sfx/ui-reward.mp3' }, buffers = {}, loading = {};
+    equip: 'assets/sfx/ui-equip.mp3', unlock: 'assets/sfx/ui-unlock.mp3', reward: 'assets/sfx/ui-reward.mp3',
+    // cards leaving the deck (three takes, so a deal does not repeat one sound), a player joins a room, Behim's donkey
+    deal1: 'assets/sfx/deal-1.mp3', deal2: 'assets/sfx/deal-2.mp3', deal3: 'assets/sfx/deal-3.mp3', join: 'assets/sfx/join.mp3', bray: 'assets/sfx/bray.mp3' }, buffers = {}, loading = {};
   function loadSample(name) {
     if (!ctx || buffers[name] || loading[name] || !window.fetch) return;
     loading[name] = true;
@@ -112,9 +114,14 @@
       .then(function (buf) { buffers[name] = buf; if (name === 'click') audioLog(); },
         function (e) { loading[name] = false; alog('sound file failed: ' + name + ' ' + (e && (e.name || e.message))); });
   }
-  function playSample(name) {
+  // o: { when: seconds from now, rate: speed / pitch, vol: gain }
+  function playSample(name, o) {
     if (!ctx || !enabled || !buffers[name]) return false;
-    var s = ctx.createBufferSource(); s.buffer = buffers[name]; s.connect(master); s.start();
+    var s = ctx.createBufferSource(); s.buffer = buffers[name];
+    if (o) {
+      var g = ctx.createGain(); g.gain.value = o.vol || 1; s.playbackRate.value = o.rate || 1;
+      s.connect(g); g.connect(master); s.start(ctx.currentTime + (o.when || 0));
+    } else { s.connect(master); s.start(); }
     return true;
   }
 
@@ -265,7 +272,12 @@
     equip: function () { if (!playSample('equip')) tone(880, 0.12, 'triangle', 0.12); }, // an item is put in use
     bought: function () { if (!playSample('unlock')) Sfx.coin(); },                       // an item was bought
     reward: function () { if (!playSample('reward')) Sfx.coin(); },                       // daily gift / mission reward
-    deal: function (i) { noise(0.07, 2400, 1.2, 0.5, (i || 0) * 0.07); },
+    deal: function (i) {
+      var when = (i || 0) * 0.085;
+      if (!playSample('deal' + (1 + Math.floor(Math.random() * 3)), { when: when, rate: 0.93 + Math.random() * 0.16, vol: 0.8 + Math.random() * 0.3 })) noise(0.07, 2400, 1.2, 0.5, when);
+    },
+    join: function () { if (!playSample('join')) [784, 1047, 1319, 1568].forEach(function (f, k) { tone(f, 0.35, 'triangle', 0.16, k * 0.08); }); },
+    bray: function () { if (!playSample('bray')) Sfx.laugh(); },
     play: function () { noise(0.09, 1400, 0.8, 0.7); tone(180, 0.08, 'sine', 0.15); },
     capture: function () { noise(0.08, 2000, 1, 0.6); noise(0.08, 2600, 1, 0.5, 0.08); tone(520, 0.12, 'triangle', 0.12, 0.05, 780); },
     // recorded "chkobba" sound; the synth jingle is only a fallback (e.g. opened from file://)

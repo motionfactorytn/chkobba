@@ -151,7 +151,7 @@
 .bh-mark { position: fixed; z-index: 60; width: 6px; border-radius: 3px; background: #ffd257; box-shadow: 0 0 12px #ffd257; pointer-events: none; }
 
 /* somebody is choosing from my hand: one card at a time glows */
-#game.mode-behim .my-hand .bh-card.bh-glow > img { animation: bhGlow .48s ease-out; }
+#game.mode-behim .my-hand .bh-card.bh-glow > img { animation: bhGlow .22s ease-out; }
 @keyframes bhGlow {
   0% { filter: drop-shadow(0 0 0 rgba(255, 210, 87, 0)); }
   40% { filter: drop-shadow(0 0 4px #ffd257) drop-shadow(0 0 14px rgba(255, 210, 87, .95)); --lift: -6%; }

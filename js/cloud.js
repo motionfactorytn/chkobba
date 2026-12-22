@@ -154,7 +154,9 @@
 
   // Inside Discord, outside images (profile pictures) must go through Discord's proxy too.
   function img(u) {
-    if (!u || !window.IN_DISCORD) return u || '';
+    if (!u) return '';
+    // a picture sent by a player inside Discord carries Discord's proxy address: back to the real one outside Discord
+    if (!window.IN_DISCORD) return u.replace(/^\/\.proxy\/discordcdn\//, 'https://cdn.discordapp.com/').replace(/^\/\.proxy\/googleusercontent\//, 'https://lh3.googleusercontent.com/');
     return u.replace('https://cdn.discordapp.com/', '/.proxy/discordcdn/').replace(/^https:\/\/lh3\.googleusercontent\.com\//, '/.proxy/googleusercontent/');
   }
 
@@ -236,6 +238,8 @@
       if (!sb || !user) return Promise.resolve(null);
       return sb.functions.invoke(name, { body: body || {} }).then(function (r) { if (r.error) throw r.error; return r.data; });
     },
+    // starts a sleeping Edge Function without doing anything (GET)
+    warm: function (name) { if (sb && user) sb.functions.invoke(name, { method: 'GET' }).catch(function () {}); },
     img: img,
     top: function () { return rpc('chk_top').then(function (rows) { (rows || []).forEach(function (r) { r.avatar = img(r.avatar); }); return rows; }); }
   };

@@ -21,6 +21,7 @@
   function rt() { return window.Session && Session.rt ? Session.rt() : null; }
   function call(name, args) { return Cloud.call(name, args || {}); }
   function img(u) { return window.Cloud && Cloud.img ? Cloud.img(u) : u; }
+  function avatarUrl(av) { var a = img(av); return a && /^(https:\/\/|\/\.proxy\/)/.test(a) ? a : ''; }
   function avatar(name, av, cls) {
     var a = img(av);
     if (a && /^(https:\/\/|\/\.proxy\/)/.test(a)) return '<span class="ol-av ' + (cls || '') + '"><img alt="" referrerpolicy="no-referrer" src="' + esc(a) + '"></span>';
@@ -134,27 +135,41 @@
         renderBody();
         if (signedIn()) refresh();
       },
-      onClose: function () { sheet = null; stopRooms(); }
+      onClose: function () { sheet = null; }
     });
   }
+  /* One listener for the public list, open while the menu is on screen: it feeds the Online window, the red live dot on the
+     menu card and the Discord question. It closes when a match or a room opens (my own room uses the same channel). */
+  var roomsReady = false, pubKey = '';
   function listenRooms() {
     var sb = rt(); if (!sb || pubCh) return;
-    pubCh = sb.channel('chkobba-public', { config: { presence: { key: 'v-' + Math.random().toString(36).slice(2) } } });
+    pubKey = 'v-' + Math.random().toString(36).slice(2); roomsReady = false;
+    pubCh = sb.channel('chkobba-public', { config: { presence: { key: pubKey } } });
+    var mine = pubCh;
     pubCh.on('presence', { event: 'sync' }, function () {
+      if (pubCh !== mine) return;
       var st = pubCh.presenceState ? pubCh.presenceState() : {}, list = [];
       Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { if (m && m.code) list.push(m); }); });
       rooms = list;
+      if (st[pubKey]) roomsReady = true; // the server answers with the whole list once I am in it
+      liveDot();
       if (sheet && tab === 'rooms') renderBody();
     });
     // the server only sends the presence list to clients that are present themselves: a small 'viewer' entry (no room code)
     var ch = pubCh;
     pubCh.subscribe(function (status) { if (status === 'SUBSCRIBED' && pubCh === ch) { try { ch.track({ viewer: 1 }); } catch (e) { /* ignore */ } } });
   }
-  function stopRooms() { var sb = rt(); if (pubCh && sb) { try { sb.removeChannel(pubCh); } catch (e) { /* ignore */ } } pubCh = null; rooms = []; }
+  function stopRooms() { var sb = rt(); if (pubCh && sb) { try { sb.removeChannel(pubCh); } catch (e) { /* ignore */ } } pubCh = null; rooms = []; roomsReady = false; liveDot(); }
+  function onMenu() { return ['menu', 'modes'].some(function (id) { var e = $(id); return e && e.classList.contains('active'); }); }
+  function watchMenu() { if (onMenu()) listenRooms(); else if (pubCh) { sheet = null; stopRooms(); } }
+  function liveDot() { var d = $('liveDot'); if (d) d.classList.toggle('show', visibleRooms(rooms).length > 0); }
+  function openCount() { return roomsReady ? rooms.filter(function (r) { return !r.playing; }).length : -1; }
+  function maxOf(r) { return r.variant === 'cheat' ? 4 : r.mode; }
+  function canJoin(r) { return !r.playing && (r.n | 0) < maxOf(r); }
 
   function renderBody() {
     if (!sheet) return;
-    if (!sheet.querySelector('#olBody')) { sheet = null; stopRooms(); return; } // another panel replaced the Online window
+    if (!sheet.querySelector('#olBody')) { sheet = null; return; } // another panel replaced the Online window
     sheet.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     var tb = sheet.querySelector('.ol-tbadge'), n = friends.filter(function (f) { return f.incoming && f.status === 'pending'; }).length + invites.length;
     tb.textContent = n || ''; tb.classList.toggle('on', n > 0);
@@ -164,31 +179,18 @@
 
   function visibleRooms(src) {
     return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
-      .sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      .sort(function (a, b) { return (canJoin(b) ? 1 : 0) - (canJoin(a) ? 1 : 0) || (b.at || 0) - (a.at || 0); }); // rooms to join first, then matches to watch
   }
 
   /* ---------- Discord: on opening, "there are matches you can join" ---------- */
-  // Looks at the public room list for a few seconds (without opening the window); if some room still has a free seat, asks.
-  function peekRooms(cb) {
-    var sb = rt(); if (!sb) { cb([]); return; }
-    var ch = sb.channel('chkobba-public', { config: { presence: { key: 'p-' + Math.random().toString(36).slice(2) } } }), done = false, found = [];
-    function finish() { if (done) return; done = true; try { sb.removeChannel(ch); } catch (e) { /* ignore */ } cb(found); }
-    ch.on('presence', { event: 'sync' }, function () {
-      var st = ch.presenceState ? ch.presenceState() : {}, list = [];
-      Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { if (m && m.code) list.push(m); }); });
-      found = visibleRooms(list).filter(function (r) { return (r.n | 0) < (r.variant === 'cheat' ? 4 : r.mode); });
-    });
-    ch.subscribe(function (status) { if (status === 'SUBSCRIBED') { try { ch.track({ viewer: 1 }); } catch (e) { /* ignore */ } } });
-    setTimeout(finish, 4000);
-  }
+  // Asks once per start, only on the menu, when some public room still has a free seat.
   var liveAsked = false;
   function liveInvite(tries) {
     if (liveAsked) return;
     tries = tries || 0;
-    var menu = document.getElementById('menu');
-    if (!menu || !menu.classList.contains('active') || Modal.isOpen()) { if (tries < 6) setTimeout(function () { liveInvite(tries + 1); }, 5000); return; }
-    peekRooms(function (list) {
-      if (liveAsked || !list.length || !menu.classList.contains('active') || Modal.isOpen()) return;
+    var menu = $('menu'), list = visibleRooms(rooms).filter(canJoin);
+    if (!list.length || !menu.classList.contains('active') || Modal.isOpen()) { if (tries < 12) setTimeout(function () { liveInvite(tries + 1); }, 2500); return; }
+    (function () {
       liveAsked = true;
       var games = {}; list.forEach(function (r) { games[r.variant] = 1; });
       Sfx.reward();
@@ -199,19 +201,20 @@
         cls: 'online-sheet',
         onMount: function (sh) { sh.querySelector('#olLiveGo').onclick = function () { Sfx.unlock(); Sfx.click(); open('rooms'); }; }
       });
-    });
+    })();
   }
 
   function renderRooms(body, foot) {
     var list = visibleRooms(rooms);
     body.innerHTML = list.length ? '<div class="ol-rooms">' + list.map(function (r) {
-      var max = r.variant === 'cheat' ? 4 : r.mode, full = r.n >= max;
+      var max = maxOf(r), join = canJoin(r);
       return '<div class="ol-room ol-v-' + r.variant + '"><img class="ol-gimg" alt="" src="assets/ui/' + GAME_IMG[r.variant] + '.png">' +
-        '<div class="ol-rinfo"><b>' + t(GAMES[r.variant]) + '</b><span>' + avatar(r.host, r.av, 'sm') + esc(r.host) + '</span></div>' +
+        '<div class="ol-rinfo"><b>' + t(GAMES[r.variant]) + '</b><span>' + avatar(r.host, r.av, 'sm') + esc(r.host) + '</span>' + (r.playing ? '<em class="ol-now"><i></i>' + t('olPlaying') + '</em>' : '') + '</div>' +
         '<span class="ol-rn" dir="ltr">👤 ' + (r.n | 0) + '/' + max + '</span>' +
-        '<button type="button" class="btn ' + (full ? 'ghost' : 'green') + ' ol-join" data-code="' + esc(r.code) + '"' + (full ? ' disabled' : '') + '>' + t(full ? 'olFull' : 'olJoin') + '</button></div>';
+        (join ? '<button type="button" class="btn green ol-join" data-code="' + esc(r.code) + '">' + t('olJoin') + '</button>'
+          : '<button type="button" class="btn ol-join ol-eye" data-watch="1" data-code="' + esc(r.code) + '" title="' + esc(t('spectate')) + '" aria-label="' + esc(t('spectate')) + '">👁</button>') + '</div>';
     }).join('') + '</div>' : '<div class="ol-empty">🃏<b>' + t('olNoRooms') + '</b><span>' + t('olNoRoomsSub') + '</span></div>';
-    body.querySelectorAll('.ol-join').forEach(function (b) { b.onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); App.joinPublic(b.dataset.code); }; });
+    body.querySelectorAll('.ol-join').forEach(function (b) { b.onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); if (b.dataset.watch) App.watchPublic(b.dataset.code); else App.joinPublic(b.dataset.code); }; });
     foot.innerHTML = '<button type="button" class="btn lime big ol-create" id="olCreate">＋ ' + t('olCreate') + '</button>';
     foot.querySelector('#olCreate').onclick = function () { Sfx.click(); createSheet(); };
   }
@@ -224,6 +227,7 @@
 
   function createSheet() {
     if (!signedIn()) { tab = 'rooms'; needLogin(sheet.querySelector('#olFoot'), sheet.querySelector('#olBody')); return; }
+    if (Cloud.warm) Cloud.warm('notify-room'); // wake the notification sender up now, so it is quick when the room opens
     var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim'] : []), g = games[0], n = 2;
     function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : [2, 4]; }
     function draw() {
@@ -351,10 +355,11 @@
   window.Online = {
     init: function () {
       if (!window.Cloud || !Cloud.enabled) return;
+      setInterval(watchMenu, 1500); setTimeout(watchMenu, 300);
       Cloud.onChange(function () { if (signedIn()) connect(); else disconnect(); });
       if (signedIn()) connect();
     },
-    open: open, openInvite: openInvite, requestCard: requestCard, liveInvite: liveInvite,
+    open: open, openInvite: openInvite, requestCard: requestCard, liveInvite: liveInvite, avatar: avatar, avatarUrl: avatarUrl, openCount: openCount, stopRooms: stopRooms,
     isBlocked: function (uid) { return !!blocked[uid]; },
     canInvite: function () { return signedIn(); },
     playerActionsHtml: playerActionsHtml, wirePlayerActions: wirePlayerActions

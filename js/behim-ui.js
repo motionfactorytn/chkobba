@@ -101,7 +101,7 @@
 
     // my hand: face up, in the order I hold them (I can drag them into any order)
     if (drag && drag.moved) { drag.dirty = true; } else renderHand(v, cw);
-    setGlow(v.phase === 'play' && v.drawFrom === v.mySeat && v.turn !== v.mySeat && !iAmOut());
+    setGlow(v.phase === 'play' && v.drawFrom === v.mySeat && v.turn !== v.mySeat && !iAmOut() && !queue.some(drawnIn));
 
     for (var r in seats) {
       var se = seats[r], p = v.players[se.seat];
@@ -136,17 +136,17 @@
     }).join('');
   }
 
-  /* while the player on my left is choosing a card from my hand: every half second one of my cards (at random) glows */
+  /* while the player on my left is choosing a card from my hand: one of my cards after another (at random) glows, very fast */
   function setGlow(on) {
-    if (!on) { clearInterval(glowT); glowT = 0; return; }
+    if (!on) { clearInterval(glowT); glowT = 0; document.querySelectorAll('#myHand .bh-glow').forEach(function (c) { c.classList.remove('bh-glow'); }); return; }
     if (glowT) return;
     glowT = setInterval(function () {
       if (!active()) { clearInterval(glowT); glowT = 0; return; }
       var cs = document.querySelectorAll('#myHand .bh-card:not(.bh-drag)'); if (!cs.length) return;
       var c = cs[Math.floor(Math.random() * cs.length)];
       c.classList.remove('bh-glow'); void c.offsetWidth; c.classList.add('bh-glow');
-      setTimeout(function () { c.classList.remove('bh-glow'); }, 480);
-    }, 500);
+      setTimeout(function () { c.classList.remove('bh-glow'); }, 220);
+    }, 120);
   }
 
   /* drag one of my cards and drop it beside another: the new order goes to the host, so whoever draws from me sees it */
@@ -203,7 +203,7 @@
         var to = seatCardRect(seat, -1);
         if (to) {
           var g = ghost(Cards.back, from, 50 + k);
-          if (k % 3 === 0) Sfx.deal(k % 8);
+          if (k % 3 === 0) Sfx.deal(0);
           flights.push(glide(g, { left: to.left + (Math.random() * 10 - 5), top: to.top + (Math.random() * 8 - 4), width: to.width, height: to.height }, 360, (Math.random() * 16 - 8)).then((function (gg) { return function () { gg.remove(); }; })(g)));
         }
         k++;
@@ -439,7 +439,9 @@
   }
 
   /* ---------- views ---------- */
-  function push(v) { if (v && v.variant === 'behim') { queue.push(v); if (!busy) pump(); } }
+  function drawnIn(v) { return (v.events || []).some(function (e) { return e.type === 'bhDraw'; }); }
+  function push(v) { if (v && v.variant === 'behim') { if (drawnIn(v)) setGlow(false); // the card was tapped: the glow stops at once
+    queue.push(v); if (!busy) pump(); } }
   async function pump() {
     var g = gen;
     busy = true;
@@ -505,8 +507,8 @@
       await glide(g, cardBox({ x: innerWidth / 2, y: innerHeight * .42 }, cssPx('--cw', 70) * 1.9), 700, -6);
       var d = document.createElement('div'); d.className = 'bh-donkey'; d.innerHTML = '🫏<b>' + esc(t(L === v.mySeat ? 'bhLoserMe' : 'bhLoser', { name: nameOf(L) })) + '</b>';
       $('fx').appendChild(d);
-      if (L === v.mySeat) Sfx.lose(); else Sfx.laugh();
-      await wait(1900);
+      Sfx.bray();
+      await wait(2600);
       g.remove(); d.remove();
     }
   }

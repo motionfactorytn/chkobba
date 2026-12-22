@@ -387,6 +387,7 @@
     opts = opts || {};
     this.name = name;
     this.isPublic = !!opts.public;
+    this._others = typeof opts.others === 'number' ? opts.others : -1; // open public rooms seen just before creating (-1: not known)
     this.invites = {}; // invitation token -> time (a friend I invited joins without waiting for my OK)
     this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' ? variant : 'classic';
     this.mode = this.variant === 'cheat' || this.variant === 'behim' ? 4 : 2;
@@ -581,6 +582,10 @@
         m.seen = Date.now();
         if (!msg || typeof msg !== 'object') return;
         if (msg.t === 'hello') {
+          if (msg.watch && m.pending) { // came to watch (the eye), not to play
+            var mi = self.members.indexOf(m); if (mi >= 0) self.members.splice(mi, 1);
+            self._watchOffer(conn); return;
+          }
           m.name = String(msg.name || 'Player').slice(0, 16); m.uid = typeof msg.uid === 'string' && /^[0-9a-f-]{36}$/.test(msg.uid) ? msg.uid : null; m.av = safeAvatar(msg.av);
           if (m.pending) {
             var tk = typeof msg.token === 'string' ? msg.token : '';
@@ -589,6 +594,7 @@
             else { conn.send({ t: 'waitOk' }); self.emit('request', { id: m.id, name: m.name, av: m.av, uid: m.uid }); return; }
           }
           self._broadcast();
+          self._joined(m);
         }
         else if (msg.t === 'pong') { /* heartbeat */ }
         else if (self.game && !m.pending) self.game.onRemote(self._seatOf(m), msg);
@@ -638,7 +644,15 @@
     if (!m || !m.pending || this.game) return;
     var cap = this.variant !== 'classic' ? this.mode : (this.mode === 4 ? 4 : 2);
     if (this._acc().length >= cap) { this.reject(id, 'roomFull'); return; }
-    m.pending = false; this._broadcast();
+    m.pending = false; this._broadcast(); this._joined(m);
+  };
+  // everybody in the room sees and hears who came in (once per player)
+  HostRoom.prototype._joined = function (m) {
+    if (m.shown || this.game) return;
+    m.shown = true;
+    var p = { name: m.name, av: m.av || '' };
+    this.emit('joined', p);
+    this._acc().forEach(function (x) { if (!x.local && x.conn && x.conn.open) x.conn.send({ t: 'joined', name: p.name, av: p.av }); });
   };
   HostRoom.prototype.reject = function (id, why) {
     var m = this.members.filter(function (x) { return x.id === id; })[0];
@@ -659,7 +673,7 @@
     var n = m50 ? this.mode : (this.mode === 4 ? 4 : 2), order = this._seatOrder(), seats = [];
     for (var i = 0; i < n; i++) seats.push({ kind: m50 || this.mode === 4 ? 'bot' : 'empty', name: '' });
     this._acc().forEach(function (m, idx) {
-      if (idx < order.length) seats[order[idx]] = { kind: 'human', name: m.name, member: m };
+      if (idx < order.length) seats[order[idx]] = { kind: 'human', name: m.name, av: m.av || '', member: m };
     });
     return seats;
   };
@@ -679,16 +693,16 @@
   HostRoom.prototype.setRule = function (r) { if (!this.game && this.variant === 'm50') { this.rule = r === 'tarbeg' ? 'tarbeg' : 'base'; this._broadcast(); } };
 
   /* public rooms are listed through one shared Realtime channel (presence): each open public room is one entry, and it
-     disappears by itself when the host leaves. A started room is taken off the list. */
+     disappears by itself when the host leaves. A started room stays listed (playing: true) so others can watch it. */
   HostRoom.prototype._publish = function () {
     if (!this.isPublic || this.closed || !this.code) return;
     var sb = getRtClient(); if (!sb) return;
     var self = this, me = this.members[0] || {};
     var meta = { code: this.code, variant: this.variant, mode: this.mode, n: this._acc().length, host: this.name, av: me.av || '', uid: me.uid || null,
-                 at: this._pubAt || (this._pubAt = Date.now()), rule: this.rule, target: this.target };
-    if (this.game) { if (this._pubCh) { var c0 = this._pubCh; this._pubCh = null; try { this._pubSb.removeChannel(c0); } catch (e) { /* ignore */ } } return; }
-    if (this._pubCh) { if (this._pubReady) { try { this._pubCh.track(meta); } catch (e) { /* ignore */ } } else this._pubMeta = meta; return; }
-    this._pubSb = sb; this._pubMeta = meta;
+                 at: this._pubAt || (this._pubAt = Date.now()), rule: this.rule, target: this.target, playing: !!this.game };
+    this._pubMeta = meta; // also what a reconnection sends again
+    if (this._pubCh) { if (this._pubReady) { try { this._pubCh.track(meta); } catch (e) { /* ignore */ } } return; }
+    this._pubSb = sb;
     var ch = this._pubCh = sb.channel('chkobba-public', { config: { presence: { key: 'r-' + this.code } } });
     ch.on('presence', { event: 'sync' }, function () { /* keeps presenceState() filled */ });
     ch.subscribe(function (status) {
@@ -698,19 +712,23 @@
       // was the public list empty before this room? then the phones get the "live games" notification (once)
       if (!self._pubChecked) {
         self._pubChecked = true;
+        if (self._others >= 0) { // already known from the live list: no waiting
+          if (!self._others) self.emit('firstPublic', { variant: self.variant, mode: self.mode });
+          return;
+        }
         setTimeout(function () {
           if (self._pubCh !== ch || self.closed || self.game) return;
           var st = ch.presenceState ? ch.presenceState() : {}, others = 0;
-          Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { if (m && m.code && m.code !== self.code) others++; }); });
+          Object.keys(st).forEach(function (k) { (st[k] || []).forEach(function (m) { if (m && m.code && m.code !== self.code && !m.playing) others++; }); });
           if (!others) self.emit('firstPublic', { variant: self.variant, mode: self.mode });
-        }, 2500);
+        }, 1200);
       }
     });
   };
 
   HostRoom.prototype._broadcast = function () {
     var self = this, seats = this.seatList();
-    var pub = seats.map(function (s) { return { kind: s.kind, name: s.name }; });
+    var pub = seats.map(function (s) { return { kind: s.kind, name: s.name, av: s.av || '' }; });
     this.emit('lobby', { variant: this.variant, mode: this.mode, target: this.target, rule: this.rule, seats: pub, mySeat: 0, isHost: true, code: this.code, isPublic: this.isPublic });
     this._publish();
     seats.forEach(function (s, i) {
@@ -742,7 +760,7 @@
     var self = this;
     specs.forEach(function (sp) { self._specList(sp); }); // those waiting can now pick a player
     setTimeout(function () { if (self.game) self.game.specCount(); }, 1500);
-    this._publish(); // a started room leaves the public list
+    this._publish(); // still listed, now as a running match (the eye)
     return this.game;
   };
 
@@ -812,6 +830,7 @@
     emitter(this);
     var self = this;
     this.token = (opts && opts.token) || '';
+    this.wantWatch = !!(opts && opts.watch); // the eye: come in as a spectator
     this.code = code;
     this.name = name;
     this.lastSeen = Date.now();
@@ -828,6 +847,7 @@
     if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'ping') { if (this.conn && this.conn.open) this.conn.send({ t: 'pong' }); }
     else if (msg.t === 'lobby') this.emit('lobby', msg);
+    else if (msg.t === 'joined') this.emit('joined', { name: String(msg.name || 'Player').slice(0, 16), av: safeAvatar(msg.av) });
     else if (msg.t === 'view') this.emit('view', msg.v);
     else if (msg.t === 'emoji') this.emit('emoji', msg.seat, msg.e);
     else if (msg.t === 'gift') this.emit('gift', msg.from, msg.to, msg.g);
@@ -876,7 +896,7 @@
         }
       };
       slog('guest connected (rt): ' + code);
-      self.conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: self.token || undefined });
+      self.conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: self.token || undefined, watch: self.wantWatch || undefined });
       self.emit('connected');
     }
 

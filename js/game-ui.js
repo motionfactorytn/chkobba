@@ -729,15 +729,16 @@
       };
     });
     if (emoteTab === 'anim' || emoteTab === 'voice') {
-      // ★ = animated emotes, 🔊 = animated emotes with a voice; owned ones can be sent, locked ones open the shop
+      // ★ = the player's favourites (starred in the shop), 🔊 = all animated emotes; owned ones can be sent, locked ones open the shop
       var voice = emoteTab === 'voice';
       grid.className = 'emote-grid anim';
       // 'gift only' emotes (hidden from the shop) appear only for the players who received them
-      grid.innerHTML = Social.ANIM.filter(function (a) { return !!a.sound === voice && (!a.hidden || Social.ownsEmote(a.id)); }).map(function (a) {
+      grid.innerHTML = Social.ANIM.filter(function (a) { return voice ? !a.hidden || Social.ownsEmote(a.id) : Social.isFavEmote(a.id); }).map(function (a) {
         var own = Social.ownsEmote(a.id);
         return '<button type="button" data-e="a:' + a.id + '"' + (own ? '' : ' data-locked="1"') + '>' +
           '<img alt="" src="' + Social.emoteThumb(a) + '">' + (own ? '' : '<span class="lock">🔒</span>') + '</button>';
       }).join('') + '<button type="button" class="to-shop" data-shop="1">+</button>';
+      if (!voice && grid.children.length === 1) grid.insertAdjacentHTML('afterbegin', '<p class="fav-empty">' + t('favEmpty') + '</p>');
     } else {
       grid.className = 'emote-grid';
       grid.innerHTML = EMOJIS.map(function (e) { return '<button type="button" data-e="' + e + '">' + e + '</button>'; }).join('');

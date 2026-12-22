@@ -397,6 +397,7 @@
   var reqCards = []; // a public room's open join requests (closed when the room ends)
   function cleanup() {
     reqCards.forEach(function (c) { c.close(); }); reqCards = [];
+    stopAuto();
     GameUI.detach();
     M50UI.detach();
     CheatUI.detach();
@@ -406,6 +407,37 @@
     if (solo) { solo.destroy(); solo = null; }
     if (room) { room.close(); room = null; }
     if (guest) { guest.close(); guest = null; }
+  }
+
+  /* a public room full of real people starts by itself after a short countdown (the start button stays for earlier) */
+  var autoT = 0, autoN = 0;
+  function stopAuto() { clearInterval(autoT); autoT = 0; }
+  function allHuman(st) { return st.seats.length > 0 && st.seats.every(function (s) { return s.kind === 'human'; }); }
+  function autoLabel() { var e = $('lobbyAuto'); if (e && autoT) e.innerHTML = t('olAutoIn', { n: '<b>' + autoN + '</b>' }); }
+  function autoStart(st) {
+    if (!st.isPublic || !room || !room.canStart() || !allHuman(st)) { stopAuto(); return; }
+    if (!autoT) {
+      var r = room; autoN = 4;
+      autoT = setInterval(function () {
+        if (room !== r || !r.canStart()) { stopAuto(); return; }
+        autoN--;
+        if (autoN > 0) { Sfx.turn(); autoLabel(); return; }
+        stopAuto();
+        if (Modal.isOpen()) Modal.close();
+        var b = $('btnStartOnline'); if (b) b.click();
+      }, 1000);
+    }
+    autoLabel();
+  }
+  // somebody came into the room: their picture pops up with a bright sound
+  function joinShow(p) {
+    Sfx.join();
+    var old = $('joinPop'); if (old) old.remove();
+    var d = document.createElement('div'); d.id = 'joinPop'; d.className = 'join-pop';
+    d.innerHTML = '<div class="jp-ring">' + Online.avatar(p.name, p.av, 'jp-av') + '</div><div class="jp-txt"><b>' + esc(p.name) + '</b><span>' + t('olJoined') + '</span></div>';
+    document.body.appendChild(d);
+    setTimeout(function () { d.classList.add('out'); }, 2400);
+    setTimeout(function () { d.remove(); }, 2800);
   }
 
   function toMenu() { cleanup(); if (Modal.isOpen()) Modal.close(); show('menu'); refreshMenu(); }
@@ -763,7 +795,8 @@
     if (!fixedCode) enterLobby();
     r.on('taken', function () { if (room === r) room = null; if (onTaken) onTaken(); });
     r.on('ready', function (code) { if (fixedCode) enterLobby(); $('lobbyCode').textContent = code.split('-')[0]; });
-    r.on('lobby', function (st) { renderLobby(st); });
+    r.on('lobby', function (st) { renderLobby(st); autoStart(st); });
+    r.on('joined', joinShow);
     r.on('error', function (err) { if (window.chkLog) window.chkLog('createRoom err: ' + (err && (err.message || err.type) || err)); toast(t('netError')); toMenu(); });
   }
 
@@ -781,6 +814,7 @@
     });
     var attached = false;
     /* spectators: the room is full or already playing — watch the match through a chosen player's eyes */
+    var eye = !!(opts && opts.watch); // came through the eye of a running public match: straight to the host's view
     var spect = { on: false, list: [], seat: -1, reattach: false };
     function waitSheet(key) {
       Modal.open('<h2>👁 ' + t('spectate') + '</h2><div class="lobby-wait"><div class="spinner"></div>' + t(key) + '</div>' +
@@ -797,9 +831,12 @@
         Social.openGiftPicker(p.name || '', function (gift) { g.localGift(seat, gift); }, p.uid || null);
       });
     }
+    if (eye) { show('menu'); waitSheet('specWaiting'); }
+    g.on('joined', function (p) { if (guest === g) joinShow(p); });
     g.on('canWatch', function () {
       if (guest !== g) return;
       show('menu');
+      if (eye) { g.watchMatch(); waitSheet('specWaiting'); return; }
       Modal.open('<h2>' + t('specFullTitle') + '</h2><p class="sheet-note">' + t('specFullNote') + '</p>' +
         '<div class="sheet-actions"><button class="btn green" id="btnWatch">👁 ' + t('spectate') + '</button><button class="btn ghost" id="btnNoWatch">' + t('menu') + '</button></div>', {
         dismissible: false,
@@ -810,7 +847,8 @@
       });
     });
     g.on('watchWait', function () { if (guest === g) waitSheet('specWaitStart'); });
-    g.on('watchList', function (list) { if (guest !== g) return; spect.list = list; if (!spect.on) choosePlayer(); });
+    g.on('watchList', function (list) { if (guest !== g) return; spect.list = list; if (spect.on) return;
+      if (eye) { spect.seat = 0; spect.on = true; spect.reattach = true; g.spectate(0); } else choosePlayer(); });
     g.on('lobby', function (st) {
       if (Modal.isOpen() && !Modal.isResult()) Modal.close();
       $('lobbyCode').textContent = String(st.code || code).split('-')[0];
@@ -852,6 +890,8 @@
       var me = i === st.mySeat;
       var letter = s.kind === 'human' ? esc((s.name || '?').charAt(0).toUpperCase()) : s.kind === 'bot' ? '🤖' : '?';
       var sub = s.kind === 'empty' ? t('waiting') : s.kind === 'bot' ? t('bot') : (me ? t('you') : '') + (i === 0 ? (me ? ' · ' : '') + t('host') : '');
+      var pic = s.kind === 'human' ? Online.avatarUrl(s.av) : '';
+      if (pic) letter = '<img alt="" referrerpolicy="no-referrer" src="' + esc(pic) + '">';
       var name = s.kind === 'human' ? esc(s.name) : s.kind === 'bot' ? t('bot') : '—';
       return '<div class="lobby-seat ' + (st.mode === 4 && st.variant === 'classic' ? 'team' + (i % 2) : '') + '">' +
         '<span class="avatar' + (s.kind === 'empty' ? ' empty' : '') + '">' + letter + '</span>' +
@@ -890,6 +930,7 @@
   // public-room tag, and (host with an account) invite a friend straight into the room
   function lobbyExtras(st, c) {
     if (st.isPublic) c.insertAdjacentHTML('afterbegin', '<div class="ol-pubtag">🌐 ' + t('olPublicRoom') + '</div>');
+    if (st.isPublic && allHuman(st)) c.insertAdjacentHTML('beforeend', '<div class="ol-auto" id="lobbyAuto">' + t('olAutoSoon') + '</div>');
     if (st.isHost && room && Online.canInvite()) {
       c.insertAdjacentHTML('beforeend', '<button class="btn wide ol-invbtn" id="btnInviteFriend">📨 ' + t('olInviteFriend') + '</button>');
       c.querySelector('#btnInviteFriend').onclick = function () { Sfx.click(); Online.openInvite(room); };
@@ -1005,7 +1046,8 @@
     behimOn: BEHIM_ON,
     signIn: function () { if (window.IN_DISCORD) Cloud.discordSignIn(); else Cloud.signIn().catch(loginError); },
     // Online window: create a public room / ask to join one / join a friend's room from an invitation
-    createPublic: function (variant, mode) { createRoom(null, null, variant, { public: true, mode: mode }); },
+    createPublic: function (variant, mode) { var n = Online.openCount(); Online.stopRooms(); createRoom(null, null, variant, { public: true, mode: mode, others: n }); },
+    watchPublic: function (code) { joinRoom(code, null, { watch: true }); },
     joinPublic: function (code) { joinRoom(code); },
     joinInvite: function (code, token) { joinRoom(code, null, { token: token }); }
   };

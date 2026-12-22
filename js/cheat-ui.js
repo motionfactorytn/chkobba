@@ -332,7 +332,7 @@
       g.classList.add('cx-reveal');
       return g;
     });
-    await Promise.all(faces.map(function (g, i) { return wait(i * 90).then(function () { Sfx.deal(i); return glide(g, { left: x0 + i * (w + gap), top: y, width: w, height: w * 1.4 }, 380); }); }));
+    await Promise.all(faces.map(function (g, i) { return wait(i * 90).then(function () { Sfx.deal(0); return glide(g, { left: x0 + i * (w + gap), top: y, width: w, height: w * 1.4 }, 380); }); }));
     faces.forEach(function (g, i) { if (rk(e.cards[i]) !== e.decl) g.classList.add('cx-bad'); else g.classList.add('cx-good'); });
     stamp(e.truth ? t('cxTruthful') : t('cxCaught'), e.truth ? 'good' : 'bad');
     if (e.truth) Sfx.cxTruth(); else Sfx.cxCaught();
@@ -412,7 +412,7 @@
       Sfx.whoosh();
       document.querySelectorAll('#myHand .card').forEach(function (el, i) {
         el.animate([{ transform: 'translateY(-40vh) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: i * 45, easing: 'cubic-bezier(.22,.8,.25,1)', fill: 'backwards' });
-        if (i < 12) Sfx.deal(i);
+        if (i < 12) Sfx.deal(i * .56);
       });
     }
     ev.forEach(function (e) {
