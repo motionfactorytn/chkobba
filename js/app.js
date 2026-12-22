@@ -927,14 +927,11 @@
     }
     lobbyExtras(st, c);
   }
-  // public-room tag, and (host with an account) invite a friend straight into the room
+  // public-room tag, and the host's "invite friends" button next to the room code
   function lobbyExtras(st, c) {
     if (st.isPublic) c.insertAdjacentHTML('afterbegin', '<div class="ol-pubtag">🌐 ' + t('olPublicRoom') + '</div>');
     if (st.isPublic && allHuman(st)) c.insertAdjacentHTML('beforeend', '<div class="ol-auto" id="lobbyAuto">' + t('olAutoSoon') + '</div>');
-    if (st.isHost && room && Online.canInvite()) {
-      c.insertAdjacentHTML('beforeend', '<button class="btn wide ol-invbtn" id="btnInviteFriend">📨 ' + t('olInviteFriend') + '</button>');
-      c.querySelector('#btnInviteFriend').onclick = function () { Sfx.click(); Online.openInvite(room); };
-    }
+    $('btnInviteFriend').hidden = !(st.isHost && room); // only the host can let friends straight in
   }
 
   function copyText(txt) {
@@ -946,11 +943,6 @@
       try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
       ta.remove();
     }
-  }
-
-  function roomLink(code) {
-    if (!/^https?:/.test(location.protocol)) return '';
-    return location.origin + location.pathname + '?room=' + code;
   }
 
   /* ---------- boot ---------- */
@@ -1020,12 +1012,10 @@
     $('btnSoundGame').onclick = function () { Sfx.unlock(); setSound(!S.sound); Sfx.click(); };
     $('lobbyBack').onclick = function () { Sfx.click(); toMenu(); };
     $('btnCopyCode').onclick = function () { var c = $('lobbyCode').textContent; if (c.indexOf('·') < 0) copyText(c); };
-    $('btnShareCode').onclick = function () {
-      var c = $('lobbyCode').textContent; if (c.indexOf('·') >= 0) return;
-      var text = (I18n.lang === 'ar' ? 'تعال نلعبو شكبة! رمز الغرفة: ' : "Let's play Chkobba! Room code: ") + c;
-      var url = roomLink(c);
-      if (navigator.share) navigator.share({ title: 'Chkobba', text: text, url: url || undefined }).catch(function () {});
-      else copyText(text + (url ? ' ' + url : ''));
+    $('btnInviteFriend').onclick = function () {
+      if (!room || $('lobbyCode').textContent.indexOf('·') >= 0) return; // the room is not open yet
+      Sfx.click();
+      if (Online.canInvite()) Online.openInvite(room); else toast('🔒 ' + t('fNeedLogin'));
     };
     $('btnLeave').onclick = function () {
       Sfx.click();

@@ -74,7 +74,7 @@
 
 /* lobby */
 .ol-pubtag { display: table; margin: 0 auto 8px; padding: 3px 14px; border-radius: 99px; background: linear-gradient(180deg, #4fa8ff, #1f6fd1); color: #fff; font-weight: 900; font-size: 14px; }
-.ol-invbtn { margin-top: 10px; background: linear-gradient(180deg, #4fa8ff, #1f6fd1); color: #fff; box-shadow: 0 5px 0 #123f7a; }
+#btnInviteFriend[hidden] { display: none; }
 
 /* add friend / block / report (in a player's gift window) */
 .ol-pa { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .15); }

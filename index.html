@@ -8,15 +8,15 @@
   <!-- fonts are bundled with the game (Discord blocks Google Fonts inside Activities) -->
   <link rel="preload" href="assets/fonts/lalezar-arabic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fonts.css?v=78">
-  <link rel="stylesheet" href="css/style.css?v=78">
-  <link rel="stylesheet" href="css/menu.css?v=78">
-  <link rel="stylesheet" href="css/table.css?v=78">
-  <link rel="stylesheet" href="css/m50.css?v=78">
-  <link rel="stylesheet" href="css/cheat.css?v=78">
-  <link rel="stylesheet" href="css/behim.css?v=78">
-  <link rel="stylesheet" href="css/online.css?v=78">
-  <link rel="stylesheet" href="css/spectate.css?v=78">
+  <link rel="stylesheet" href="css/fonts.css?v=79">
+  <link rel="stylesheet" href="css/style.css?v=79">
+  <link rel="stylesheet" href="css/menu.css?v=79">
+  <link rel="stylesheet" href="css/table.css?v=79">
+  <link rel="stylesheet" href="css/m50.css?v=79">
+  <link rel="stylesheet" href="css/cheat.css?v=79">
+  <link rel="stylesheet" href="css/behim.css?v=79">
+  <link rel="stylesheet" href="css/online.css?v=79">
+  <link rel="stylesheet" href="css/spectate.css?v=79">
 </head>
 <body>
 <div id="app">
@@ -47,7 +47,7 @@
         <img src="assets/ui/tile-shop.png" alt=""><span class="mlabel" data-i18n="shop"></span>
       </button>
       <button class="mtile t-exit t-online" id="tileOnline" type="button">
-        <img src="assets/ui/tile-online.png?v=78" alt=""><span class="mlabel" data-i18n="online"></span><span class="live-dot" id="liveDot"><i></i></span><span class="mbadge" id="onlineBadge"></span>
+        <img src="assets/ui/tile-online.png?v=79" alt=""><span class="mlabel" data-i18n="online"></span><span class="live-dot" id="liveDot"><i></i></span><span class="mbadge" id="onlineBadge"></span>
       </button>
     </nav>
 
@@ -94,7 +94,7 @@
         <div class="code-value" id="lobbyCode">·····</div>
         <div class="code-actions">
           <button class="btn small" id="btnCopyCode" type="button"><span data-icon="copy"></span><span data-i18n="copy"></span></button>
-          <button class="btn small" id="btnShareCode" type="button"><span data-icon="share"></span><span data-i18n="share"></span></button>
+          <button class="btn small" id="btnInviteFriend" type="button"><span aria-hidden="true">📨</span><span data-i18n="olInviteFriends"></span></button>
         </div>
       </div>
       <div class="lobby-seats" id="lobbySeats"></div>
@@ -150,30 +150,30 @@
   <div class="toast" id="toast"></div>
 </div>
 
-<script src="js/config.js?v=78"></script>
+<script src="js/config.js?v=79"></script>
 <!-- All libraries are bundled locally in js/vendor/ so Discord Activities never fail on external CDNs or proxy mappings. -->
-<script src="js/vendor/supabase.js?v=78"></script>
-<script src="js/vendor/peerjs.min.js?v=78"></script>
-<script src="js/vendor/discord-sdk.js?v=78"></script><!-- Discord Embedded App SDK (login inside the Activity) -->
-<script src="js/i18n.js?v=78"></script>
-<script src="js/cards.js?v=78"></script>
-<script src="js/audio.js?v=78"></script>
-<script src="js/engine.js?v=78"></script>
-<script src="js/m50-engine.js?v=78"></script>
-<script src="js/cheat-engine.js?v=78"></script>
-<script src="js/behim-engine.js?v=78"></script>
-<script src="js/ads.js?v=78"></script>
-<script src="js/social.js?v=78"></script>
-<script src="js/cloud.js?v=78"></script>
-<script src="js/session.js?v=78"></script>
-<script src="js/table-fx.js?v=78"></script>
-<script src="js/game-ui.js?v=78"></script>
-<script src="js/m50-ui.js?v=78"></script>
-<script src="js/spectate.js?v=78"></script>
-<script src="js/cheat-ui.js?v=78"></script>
-<script src="js/behim-ui.js?v=78"></script>
-<script src="js/online.js?v=78"></script>
-  <script src="js/push.js?v=78"></script>
-<script src="js/app.js?v=78"></script>
+<script src="js/vendor/supabase.js?v=79"></script>
+<script src="js/vendor/peerjs.min.js?v=79"></script>
+<script src="js/vendor/discord-sdk.js?v=79"></script><!-- Discord Embedded App SDK (login inside the Activity) -->
+<script src="js/i18n.js?v=79"></script>
+<script src="js/cards.js?v=79"></script>
+<script src="js/audio.js?v=79"></script>
+<script src="js/engine.js?v=79"></script>
+<script src="js/m50-engine.js?v=79"></script>
+<script src="js/cheat-engine.js?v=79"></script>
+<script src="js/behim-engine.js?v=79"></script>
+<script src="js/ads.js?v=79"></script>
+<script src="js/social.js?v=79"></script>
+<script src="js/cloud.js?v=79"></script>
+<script src="js/session.js?v=79"></script>
+<script src="js/table-fx.js?v=79"></script>
+<script src="js/game-ui.js?v=79"></script>
+<script src="js/m50-ui.js?v=79"></script>
+<script src="js/spectate.js?v=79"></script>
+<script src="js/cheat-ui.js?v=79"></script>
+<script src="js/behim-ui.js?v=79"></script>
+<script src="js/online.js?v=79"></script>
+  <script src="js/push.js?v=79"></script>
+<script src="js/app.js?v=79"></script>
 </body>
 </html>
