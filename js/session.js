@@ -64,6 +64,10 @@
     var seat = st.turn, humanTurn = st.phase === 'play' && this.seats[seat].kind !== 'bot';
     var kd = this._keepDeadline; this._keepDeadline = undefined; // a "Tarbeg" between turns keeps the running turn clock
     st.deadline = kd !== undefined ? kd : (this.online && humanTurn ? Date.now() + TURN_MS + this._animDelay() : 0);
+    if (this.E.TURN_MS && st.deadline) { // RAMI: one longer clock for the whole turn (draw, combinations, throw)
+      if (this._turnId !== st.tid) { this._turnId = st.tid; this._turnEnd = Date.now() + this.E.TURN_MS + this._animDelay(); }
+      st.deadline = this._turnEnd;
+    }
     this._cheatWindow(); // CHEAT: sets the LIAR! window end before the views go out
     this.seats.forEach(function (s, i) {
       if (s.kind === 'local') self.emit('view', self._view(i));
@@ -79,7 +83,7 @@
       var liarTime = this.E.closeWindow && st.overlap && st.last ? 2500 + Math.random() * 1500 : 0;
       this.timers.push(setTimeout(function () { self._auto(seat); }, 700 + this._animDelay() + liarTime));
     } else if (this.online) {
-      this.timers.push(setTimeout(function () { self._auto(seat); }, st.deadline - Date.now()));
+      this.timers.push(setTimeout(function () { self._auto(seat); }, Math.max(this.E.TURN_MS ? 900 + this._animDelay() : 0, st.deadline - Date.now())));
     }
   };
 
@@ -94,7 +98,7 @@
   };
 
   HostGame.prototype._animDelay = function () {
-    var d = 0;
+    var d = 0, st0 = this.st;
     (this.st.events || []).forEach(function (e) {
       if (e.type === 'capture') d += 700;
       if (e.type === 'drop') d += 350;
@@ -112,6 +116,9 @@
       if (e.type === 'bhPairs') d += 500 + 260 * e.pairs.length; // BEHIM: pairs leave the hands after the deal
       if (e.type === 'bhOut') d += 700;
       if (e.type === 'bhDeal') d += 900 + 45 * e.n;              // BEHIM: the cards are dealt one by one from the middle
+      if (e.type === 'rmDeal') d += 900 + 25 * 14 * st0.n;        // RAMI
+      if (e.type === 'rmDraw' || e.type === 'rmThrow' || e.type === 'rmBack') d += 500;
+      if (e.type === 'rmOpen' || e.type === 'rmMeld' || e.type === 'rmAdd') d += 600 + 45 * e.ids.length;
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
     });
@@ -120,6 +127,7 @@
 
   HostGame.prototype._auto = function (seat) {
     if (this.st.phase !== 'play' || this.st.turn !== seat) return;
+    if (this.E.autoMove && this.seats[seat].kind !== 'bot') { this.play(seat, this.E.autoMove(this.st, seat)); return; } // RAMI: time over
     this.play(seat, this.E.botMove(this.st, seat, this.seats[seat].kind === 'bot' ? this.level : 'normal'));
   };
 
@@ -389,9 +397,9 @@
     this.isPublic = !!opts.public;
     this._others = typeof opts.others === 'number' ? opts.others : -1; // open public rooms seen just before creating (-1: not known)
     this.invites = {}; // invitation token -> time (a friend I invited joins without waiting for my OK)
-    this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' ? variant : 'classic';
-    this.mode = this.variant === 'cheat' || this.variant === 'behim' ? 4 : 2;
-    if (opts.mode) this.mode = this.variant === 'cheat' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : opts.mode === 4 ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start)
+    this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' || variant === 'rami' ? variant : 'classic';
+    this.mode = this.variant === 'cheat' || this.variant === 'behim' || this.variant === 'rami' ? 4 : 2;
+    if (opts.mode) this.mode = this.variant === 'cheat' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : this.variant === 'rami' ? Math.max(2, Math.min(4, opts.mode)) : opts.mode === 4 ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start)
     this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
@@ -685,6 +693,7 @@
     if (this.game) return;
     if (this.variant === 'cheat') return; // always 4
     if (this.variant === 'behim') { if (mode >= 3 && mode <= 5 && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
+    if (this.variant === 'rami') { if (mode >= 2 && mode <= 4 && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (this.variant === 'm50') { if ((mode === 2 || mode === 4) && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (mode === 2 && !this.canSet1v1()) return;
     this.mode = mode; this._broadcast();
@@ -755,7 +764,7 @@
     this.members.filter(function (m) { return m.pending; }).forEach(function (m) { self0.reject(m.id, 'roomStarted'); });
     var specs = this.spectators;
     this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
-      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : this.variant === 'behim' ? window.Behim : undefined });
+      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : this.variant === 'behim' ? window.Behim : this.variant === 'rami' ? window.Rami : undefined });
     this.game.spectators = specs;
     var self = this;
     specs.forEach(function (sp) { self._specList(sp); }); // those waiting can now pick a player

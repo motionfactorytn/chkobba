@@ -43,6 +43,15 @@
     if (user && !banShown && document.visibilityState === 'visible') rpc('chk_ping').then(apply).catch(function () {});
   }, 60000);
 
+  // Where the game is played from (admin panel statistics): app, discord, itch, web or other.
+  function source() {
+    var c = window.Capacitor, h = location.hostname;
+    if (c && c.isNativePlatform && c.isNativePlatform()) return 'app';
+    if (window.IN_DISCORD) return 'discord';
+    if (/(^|\.)(itch\.io|itch\.zone|hwcdn\.net)$/.test(h)) return 'itch';
+    return /\.github\.io$/.test(h) ? 'web' : 'other';
+  }
+
   function loadPlayer() {
     return rpc('chk_me').then(apply).catch(function (e) { console.warn('chk_me failed', e); });
   }
@@ -58,7 +67,7 @@
     user = { id: u.id, name: md.full_name || md.name || (u.email || '').split('@')[0], avatar: img(md.avatar_url || md.picture || ''), email: /@discord\.motionfactory$/.test(u.email || '') ? 'Discord' : u.email };
     if (window.Social) Social.setCloud(Cloud);
     emit();
-    loadPlayer().then(function () { emit(); rpc('chk_ping').catch(function () {}); });
+    loadPlayer().then(function () { emit(); rpc('chk_ping').catch(function () {}); rpc('chk_source', { p_source: source() }).catch(function () {}); });
   }
 
   /* Android app (Capacitor): native "Sign in with Google" (Credential Manager, GoogleAuthPlugin.java), because Google

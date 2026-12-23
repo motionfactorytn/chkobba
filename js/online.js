@@ -10,8 +10,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var GAMES = { classic: 'gChkobba', m50: 'm5Name', cheat: 'cxName', behim: 'bhName' };
-  var GAME_IMG = { classic: 'tile-chkobba', m50: 'tile-m50', cheat: 'tile-cheat', behim: 'tile-behim' };
+  var GAMES = { classic: 'gChkobba', m50: 'm5Name', cheat: 'cxName', behim: 'bhName', rami: 'rmName' };
+  var GAME_IMG = { classic: 'tile-chkobba', m50: 'tile-m50', cheat: 'tile-cheat', behim: 'tile-behim', rami: 'tile-rami' };
 
   var me = null;                    // { uid, name, av } when signed in
   var friends = [], blocked = {}, myCode = '', onlineUids = {}, invites = [], rooms = [];
@@ -178,7 +178,7 @@
   }
 
   function visibleRooms(src) {
-    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
+    return src.filter(function (r) { return GAMES[r.variant] && ((r.variant !== 'behim' && r.variant !== 'rami') || behimOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
       .sort(function (a, b) { return (canJoin(b) ? 1 : 0) - (canJoin(a) ? 1 : 0) || (b.at || 0) - (a.at || 0); }); // rooms to join first, then matches to watch
   }
 
@@ -228,8 +228,8 @@
   function createSheet() {
     if (!signedIn()) { tab = 'rooms'; needLogin(sheet.querySelector('#olFoot'), sheet.querySelector('#olBody')); return; }
     if (Cloud.warm) Cloud.warm('notify-room'); // wake the notification sender up now, so it is quick when the room opens
-    var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim'] : []), g = games[0], n = 2;
-    function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : [2, 4]; }
+    var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim', 'rami'] : []), g = games[0], n = 2;
+    function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : v === 'rami' ? [2, 3, 4] : [2, 4]; }
     function draw() {
       var ps = players(g); if (ps.indexOf(n) < 0) n = ps[ps.length > 1 ? (g === 'behim' ? 1 : 0) : 0];
       Modal.open('<h2>＋ ' + t('olCreate') + '</h2>' +

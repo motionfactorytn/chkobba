@@ -25,6 +25,22 @@
     7: [[75, 76], [225, 76], [151, 142], [75, 208], [225, 208], [75, 340, 0, 1], [225, 340, 0, 1]]
   };
 
+  // RAMI only: 8, 9 and 10 (Chkobba has none), drawn like the 1 to 7 above
+  var RAMI_LAYOUT = {
+    8: [[75, 76], [225, 76], [151, 142], [75, 208], [225, 208], [151, 274, 0, 1], [75, 340, 0, 1], [225, 340, 0, 1]],
+    9: [[75, 70], [225, 70], [75, 162], [225, 162], [151, 208], [75, 254, 0, 1], [225, 254, 0, 1], [75, 346, 0, 1], [225, 346, 0, 1]],
+    10: [[75, 70], [225, 70], [151, 116], [75, 162], [225, 162], [75, 254, 0, 1], [225, 254, 0, 1], [151, 300, 0, 1], [75, 346, 0, 1], [225, 346, 0, 1]]
+  };
+  var RAMI_FACE = { 11: 9, 12: 8, 13: 10 }; // J, Q, K → the Chkobba numbers of the same pictures
+  function jokerFace(n) {
+    var uid = ++uidSeq, c = n % 2 ? COLORS.red : COLORS.dark;
+    var word = '<text x="0" y="0" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="36" letter-spacing="3" text-anchor="middle" fill="' + c[1] + '">JOKER</text>';
+    var hat = twoTone('<path d="M78 236C70 190 60 160 34 150C66 124 104 134 122 172C122 130 132 100 151 74C170 100 180 130 180 172C198 134 236 124 268 150C242 160 232 190 224 236Z"/>', c, uid, true) +
+      '<circle cx="34" cy="150" r="13" fill="' + GOLD[0] + '"/><circle cx="151" cy="74" r="13" fill="' + GOLD[0] + '"/><circle cx="268" cy="150" r="13" fill="' + GOLD[1] + '"/>' +
+      twoTone('<rect x="70" y="232" width="162" height="26" rx="10"/>', GOLD, uid, true) + '<circle cx="118" cy="292" r="9" fill="' + c[1] + '"/><circle cx="184" cy="292" r="9" fill="' + c[1] + '"/><path d="M104 318Q151 358 198 318" fill="none" stroke="' + c[1] + '" stroke-width="9" stroke-linecap="round"/>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(base(hat + '<g transform="translate(151 392) scale(.8)">' + word + '</g>', uid));
+  }
+
   var FACE_LETTER = { 8: 'Q', 9: 'J', 10: 'K' };
 
   function isRed(s) { return s === 'd' || s === 'h'; }
@@ -121,6 +137,18 @@
       cache[id] = u;
       return u;
     },
+    // RAMI card ids ("h10a", "s13b", "J2"): the same pictures as Chkobba, plus 8, 9, 10 and the joker
+    rami: function (id) {
+      if (id[0] !== 'J') {
+        var s = id[0], r = parseInt(id.slice(1), 10), key = 'rami' + s + r;
+        if (r <= 7) return Cards.url(s + r);
+        if (RAMI_FACE[r]) return Cards.url(s + RAMI_FACE[r]);
+        if (!cache[key]) { var uid = ++uidSeq; cache[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(base(RAMI_LAYOUT[r].map(function (p) { return pip(s, p[0], p[1], 0.25, p[3], uid); }).join(''), uid)); }
+        return cache[key];
+      }
+      return cache[id] || (cache[id] = jokerFace(+id.slice(1)));
+    },
+    keep: function (u) { keep(u); },
     back: 'assets/cards/back.png',
     backChkobba: 'assets/cards/back-chkobba.png', // collected pile once a team has made a chkobba
     backSvg: backSvg,

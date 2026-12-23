@@ -8,6 +8,7 @@
 .ol-v-classic { --g1: #4fbf5a; --g2: #23803a; --g3: #0f3d1b; }
 .ol-v-m50 { --g1: #6f62e0; --g2: #3e34a6; --g3: #17124a; }
 .ol-v-cheat { --g1: #e05a5a; --g2: #a8222f; --g3: #3f0710; }
+.ol-v-rami { --g1: #34c4be; --g2: #127a80; --g3: #073a3e; }
 .ol-v-behim { --g1: #e8a443; --g2: #b8701c; --g3: #4a2706; }
 
 .sheet.online-sheet { display: flex; flex-direction: column; max-height: min(92vh, 720px); }
@@ -49,7 +50,7 @@
 .ol-h { margin: 12px 4px 6px; font-size: 15px; color: #ffe27a; text-align: start; }
 .ol-h small { opacity: .7; }
 .ol-frow { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 10px; margin-bottom: 6px; border-radius: 14px; background: rgba(0, 0, 0, .22); color: #fff; }
-.ol-frow.ol-v-classic, .ol-frow.ol-v-m50, .ol-frow.ol-v-cheat, .ol-frow.ol-v-behim { background: linear-gradient(180deg, var(--g1), var(--g2)); }
+.ol-frow.ol-v-classic, .ol-frow.ol-v-m50, .ol-frow.ol-v-cheat, .ol-frow.ol-v-behim, .ol-frow.ol-v-rami { background: linear-gradient(180deg, var(--g1), var(--g2)); }
 .ol-live { position: absolute; left: 40px; top: 32px; width: 12px; height: 12px; border-radius: 50%; background: #78ff5a; box-shadow: 0 0 0 2px #1d2b3a; }
 .ol-fname { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: start; }
 .ol-fname b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

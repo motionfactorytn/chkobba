@@ -342,7 +342,7 @@
   /* ---------- mode select ---------- */
   var chosenMode = 'classic';
   function updateModeDesc() {
-    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : chosenMode === 'behim' ? t('bhDesc') : t('md_' + chosenMode);
+    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : chosenMode === 'behim' ? t('bhDesc') : chosenMode === 'rami' ? t('rmDesc') : t('md_' + chosenMode);
     var ok = $('modeOk'); if (ok) ok.disabled = chosenMode === 'online';
   }
   function selectMode(m) {
@@ -357,9 +357,10 @@
     else if (chosenMode === 'm50') openM50();
     else if (chosenMode === 'cheat') openCheat();
     else if (chosenMode === 'behim') openBehim();
+    else if (chosenMode === 'rami') openRami();
   }
 
-  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); BehimUI.relabel(); }
+  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); BehimUI.relabel(); RamiUI.relabel(); }
   function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
 
   // How to play: one tab per game (with its card picture), each game explained on its own, and the credits footer
@@ -370,7 +371,7 @@
   ];
   // BEHIM is tried in Discord first: its card (and its rules tab) only show there (and on the test computer)
   var BEHIM_ON = !!window.IN_DISCORD || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' });
+  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' }, { id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName', html: 'rmRulesHtml' }); // Rami too
   var DISCORD_INVITE = 'https://discord.gg/WxdVM9mt6w';
   var DISCORD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
   function openRules(tab) {
@@ -402,6 +403,7 @@
     M50UI.detach();
     CheatUI.detach();
     BehimUI.detach();
+    RamiUI.detach();
     Spect.stop(); Spect.reset(); // not watching any more, no eye
     Social.setRoomSkin(null); // back to my own table (a room may have shown the host's)
     if (solo) { solo.destroy(); solo = null; }
@@ -638,6 +640,78 @@
     }
   }
 
+  /* ---------- RAMI (رامي): 2 to 4 players, 71 points to open ---------- */
+  var RM_PLAYERS = [{ v: 2, l: '2' }, { v: 3, l: '3' }, { v: 4, l: '4' }];
+  function ramiN() { return S.rmn >= 2 && S.rmn <= 4 ? S.rmn : 4; }
+  function openRami() {
+    Modal.open('<h2>' + t('rmName') + '</h2><p class="sheet-note">' + t('rmDesc') + '</p>' +
+      '<div class="field"><label>' + t('m5Players') + '</label>' + seg('rmn', RM_PLAYERS, ramiN()) + '</div>' +
+      '<div class="sheet-actions"><button class="btn green" id="rmSolo">' + t('vsComputer') + '</button><button class="btn" id="rmFriends">' + t('m5Friends') + '</button></div>' +
+      '<p class="sheet-note"><a href="#" id="rmHowTo">' + t('howTo') + '</a></p>', { cls: 'play-sheet',
+      onMount: function (sh) {
+        wireSeg(sh, 'rmn', function (v) { S.rmn = v; save(); });
+        sh.querySelector('#rmSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startRamiSolo(); };
+        sh.querySelector('#rmFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openRamiFriend(); };
+        sh.querySelector('#rmHowTo').onclick = function (e) {
+          e.preventDefault();
+          Modal.open('<h2>' + t('rmName') + '</h2><div class="rules">' + t('rmRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="rmBack">' + t('ok') + '</button></div>', {
+            wide: true, onMount: function (s2) { s2.querySelector('#rmBack').onclick = openRami; }
+          });
+        };
+      }
+    });
+  }
+  function startRamiSolo() {
+    cleanup();
+    var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; }), me = window.Cloud && Cloud.user && Cloud.user(), n = ramiN();
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
+    for (var i = 1; i < n; i++) seats.push({ name: names[i], kind: 'bot' });
+    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.Rami });
+    RamiUI.attach(solo, { canNext: true, onLeave: toMenu });
+    show('game');
+    solo.start();
+  }
+  function openRamiFriend() {
+    var dcode = window.IN_DISCORD ? discordRoomCode() : null;
+    if (dcode) dcode = dcode + '-RM'; // its own room per voice channel, apart from the other games
+    Modal.open('<h2>' + t('rmName') + ' · ' + t('m5Friends') + '</h2>' +
+      '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="rmNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      '<button class="btn green wide" id="rmCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
+      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="rmErr"></div>', { cls: 'play-sheet',
+      onMount: function (sh) {
+        var nameIn = sh.querySelector('#rmNameIn');
+        sh.querySelector('#rmCreate').onclick = function () {
+          Sfx.unlock();
+          var nm = nameIn.value.trim().slice(0, 16);
+          if (!nm) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+          S.name = nm; save(); refreshMenu();
+          if (dcode) { sh.querySelector('#rmErr').innerHTML = '<div class="spinner"></div>' + t('connecting'); createRoom(dcode, function () { joinRoom(dcode, function (k) { sh.querySelector('#rmErr').textContent = t(k); }); }, 'rami'); }
+          else { Modal.close(); createRoom(null, null, 'rami'); }
+        };
+        if (!S.name) nameIn.focus();
+      }
+    });
+  }
+  function renderRamiLobby(st, c) {
+    var tag = '<div class="m5-lobby-tag rm-tag">' + t('rmName') + '</div>';
+    if (!(st.isHost && room)) {
+      c.innerHTML = tag + '<div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' + t('m5Players') + ': <bdi dir="ltr">' + st.mode + '</bdi></small></div>';
+      return;
+    }
+    var members = st.seats.filter(function (s) { return s.kind === 'human'; }).length, ok = room.canStart();
+    c.innerHTML = tag + '<div class="field"><label>' + t('m5Players') + '</label>' + seg('rmn', RM_PLAYERS.map(function (x) { return { v: x.v, l: x.l, disabled: x.v < members }; }), st.mode) + '</div>' +
+      '<button class="btn green wide" id="btnStartOnline"' + (ok ? '' : ' disabled') + '>' + t('start') + '</button><div class="lobby-wait">' + t(ok ? 'm5BotsFill' : 'needFriend') + '</div>';
+    wireSeg(c, 'rmn', function (v) { room.setMode(v); });
+    c.querySelector('#btnStartOnline').onclick = function () {
+      Sfx.unlock(); Sfx.click();
+      var game = room.startGame(S.level);
+      if (!game) return;
+      RamiUI.attach(game, { canNext: true, onLeave: toMenu });
+      show('game');
+      game.start();
+    };
+  }
+
   /* ---------- BEHIM (بهيم): 3 to 5 players, draw from the player on your right, the last with the King of hearts loses ---------- */
   var BH_PLAYERS = [{ v: 3, l: '3' }, { v: 4, l: '4' }, { v: 5, l: '5' }];
   function openBehim() {
@@ -858,19 +932,20 @@
       show('lobby');
     });
     g.on('view', function (v) {
-      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat', behim = v && v.variant === 'behim';
+      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat', behim = v && v.variant === 'behim', rami = v && v.variant === 'rami';
       // a spectator switched player: start the screen again from that player's view
-      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); BehimUI.detach(); }
+      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); BehimUI.detach(); RamiUI.detach(); }
       if (!attached) {
         attached = true;
         if (spect.on) { var who = spect.list.filter(function (x) { return x.seat === spect.seat; })[0]; Spect.start(who ? who.name : '', choosePlayer, giftAnyone); }
         if (Modal.isOpen()) Modal.close();
-        if (behim) { BehimUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        if (rami) { RamiUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        else if (behim) { BehimUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (cheat) { CheatUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else { GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
       }
-      if (behim) BehimUI.push(v); else if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
+      if (rami) RamiUI.push(v); else if (behim) BehimUI.push(v); else if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
     });
     g.on('error', function (key) {
       if (guest !== g) return;
@@ -904,6 +979,7 @@
     var c = $('lobbyControls');
     if (st.variant === 'm50') { renderM50Lobby(st, c); return lobbyExtras(st, c); }
     if (st.variant === 'cheat') { renderCheatLobby(st, c); return lobbyExtras(st, c); }
+    if (st.variant === 'rami') { renderRamiLobby(st, c); return lobbyExtras(st, c); }
     if (st.variant === 'behim') { renderBehimLobby(st, c); return lobbyExtras(st, c); }
     if (st.isHost && room) {
       c.innerHTML =
@@ -985,7 +1061,8 @@
       setInterval(checkNotices, 120000);
       Cloud.onChange(function () { setTimeout(checkNotices, 1500); });
     }
-    if (!BEHIM_ON && $('tileBehim')) $('tileBehim').remove(); // Behim: Discord only for now
+    if (!BEHIM_ON && $('tileBehim')) $('tileBehim').remove();
+    if (!BEHIM_ON && $('tileRami')) $('tileRami').remove(); // and Rami; Behim: Discord only for now
     selectMode('classic');
 
     function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }
