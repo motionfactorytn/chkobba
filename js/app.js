@@ -369,9 +369,9 @@
     { id: 'm50', img: 'assets/ui/tile-m50.png', name: 'm5Name', html: 'm5RulesHtml' },
     { id: 'cheat', img: 'assets/ui/tile-cheat.png', name: 'cxName', html: 'cxRulesHtml' }
   ];
-  // BEHIM is tried in Discord first: its card (and its rules tab) only show there (and on the test computer)
-  var BEHIM_ON = !!window.IN_DISCORD || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' }, { id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName', html: 'rmRulesHtml' }); // Rami too
+  var BEHIM_ON = true, RAMI_ON = true; // both games are shown everywhere (site, itch.io, Discord, app); false hides one
+  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' });
+  if (RAMI_ON) RULE_TABS.push({ id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName', html: 'rmRulesHtml' });
   var DISCORD_INVITE = 'https://discord.gg/WxdVM9mt6w';
   var DISCORD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
   function openRules(tab) {
@@ -1062,7 +1062,7 @@
       Cloud.onChange(function () { setTimeout(checkNotices, 1500); });
     }
     if (!BEHIM_ON && $('tileBehim')) $('tileBehim').remove();
-    if (!BEHIM_ON && $('tileRami')) $('tileRami').remove(); // and Rami; Behim: Discord only for now
+    if (!RAMI_ON && $('tileRami')) $('tileRami').remove();
     selectMode('classic');
 
     function tap(id, fn) { $(id).onclick = function () { Sfx.unlock(); Sfx.click(); fn(); }; }
@@ -1110,7 +1110,7 @@
   }
 
   window.App = { toast: toast, show: show, openSettings: function () { openSettings(); }, checkNotices: checkNotices,
-    behimOn: BEHIM_ON,
+    behimOn: BEHIM_ON, ramiOn: RAMI_ON,
     signIn: function () { if (window.IN_DISCORD) Cloud.discordSignIn(); else Cloud.signIn().catch(loginError); },
     // Online window: create a public room / ask to join one / join a friend's room from an invitation
     createPublic: function (variant, mode) { var n = Online.openCount(); Online.stopRooms(); createRoom(null, null, variant, { public: true, mode: mode, others: n }); },

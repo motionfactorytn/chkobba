@@ -27,6 +27,7 @@
     if (a && /^(https:\/\/|\/\.proxy\/)/.test(a)) return '<span class="ol-av ' + (cls || '') + '"><img alt="" referrerpolicy="no-referrer" src="' + esc(a) + '"></span>';
     return '<span class="ol-av ' + (cls || '') + '">' + esc((name || '?').trim().charAt(0).toUpperCase() || '?') + '</span>';
   }
+  function ramiOn() { return !!(window.App && App.ramiOn); }
   function behimOn() { return !!(window.App && App.behimOn); }
 
   /* ---------- connection (signed-in players only) ---------- */
@@ -178,7 +179,7 @@
   }
 
   function visibleRooms(src) {
-    return src.filter(function (r) { return GAMES[r.variant] && ((r.variant !== 'behim' && r.variant !== 'rami') || behimOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
+    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && (r.variant !== 'rami' || ramiOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
       .sort(function (a, b) { return (canJoin(b) ? 1 : 0) - (canJoin(a) ? 1 : 0) || (b.at || 0) - (a.at || 0); }); // rooms to join first, then matches to watch
   }
 
@@ -228,7 +229,7 @@
   function createSheet() {
     if (!signedIn()) { tab = 'rooms'; needLogin(sheet.querySelector('#olFoot'), sheet.querySelector('#olBody')); return; }
     if (Cloud.warm) Cloud.warm('notify-room'); // wake the notification sender up now, so it is quick when the room opens
-    var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim', 'rami'] : []), g = games[0], n = 2;
+    var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim'] : []).concat(ramiOn() ? ['rami'] : []), g = games[0], n = 2;
     function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : v === 'rami' ? [2, 3, 4] : [2, 4]; }
     function draw() {
       var ps = players(g); if (ps.indexOf(n) < 0) n = ps[ps.length > 1 ? (g === 'behim' ? 1 : 0) : 0];

@@ -445,3 +445,25 @@
   #game .emote-btn { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 22px + var(--safe-b)); }
   #game .emote-panel { left: 10px; bottom: calc(var(--ch) * 1.05 + 40px + var(--ch) * .72 + 100px + var(--safe-b)); }
 }
+
+/* ===== classic Chkobba: picking a card =====
+   The Take / Drop button lies over the hand's last cards. "#game .hand-zone > *" gave it taps even while it was invisible,
+   so it swallowed the tap on those cards: it only takes taps while it is shown.
+   Phones and tablets: never shown at all (tap the card again to play it, or tap the table cards). */
+#game .hand-zone > .play-btn:not(.show) { pointer-events: none; }
+#game .hand-zone > .play-btn { left: auto; right: 16px; } /* in English it fell back to the middle, on top of the cards */
+@media (pointer: coarse), (max-height: 520px), (max-width: 560px) {
+  #game .hand-zone > .play-btn { display: none; }
+}
+
+/* ===== classic Chkobba, LANDSCAPE: the round / score box at the very top, right beside the X (and music) buttons ===== */
+@media (orientation: landscape) {
+  #game:not(.mode-m50):not(.mode-cheat):not(.mode-behim):not(.mode-rami) .hud .scoreboard { grid-column: 2; grid-row: 1; justify-self: start; align-self: center; margin-top: 0; transform-origin: left center; }
+  #game:not(.mode-m50):not(.mode-cheat):not(.mode-behim):not(.mode-rami) .sb-team > span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #game:not(.mode-m50):not(.mode-cheat):not(.mode-behim):not(.mode-rami) .pile.them { top: 19%; } /* its star badge stays clear of the score box */
+}
+@media (orientation: portrait) {
+  #game:not(.mode-m50):not(.mode-cheat):not(.mode-behim):not(.mode-rami) .hint { height: auto; min-height: 26px; max-width: 48vw; text-align: center; line-height: 1.2; transform: translateY(-50px); } /* long hints: two lines, above the deck and the won cards */
+}
