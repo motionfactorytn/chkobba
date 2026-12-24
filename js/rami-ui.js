@@ -14,7 +14,7 @@
 
   var EMOJIS = ['😂', '😡', '😍', '👏', '😎', '🤔', '😭', '🔥', '😱', '🙏', '💪', '🤣'];
   var AVATAR_COLORS = [['#ffe27a', '#f5a623'], ['#9fe0ff', '#3fa7f0'], ['#ffb3a3', '#ff6a4d'], ['#c7f59a', '#6fcd17']];
-  var POS = { 2: ['bottom', 'top'], 3: ['bottom', 'left', 'right'], 4: ['bottom', 'left', 'top', 'right'] };
+  var POS = { 2: ['bottom', 'top'], 4: ['bottom', 'left', 'top', 'right'] };
   var SYM = { c: '♣', d: '♦', h: '♥', s: '♠' }, FACE = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 
   var session = null, opts = {}, cur = null, queue = [], busy = false, waiting = false;
@@ -57,8 +57,8 @@
       var rel = relOf(seat), ps = pos[rel], p = cur.players[seat], col = AVATAR_COLORS[seat % 4];
       var root = document.createElement('div'); root.className = 'seat rm rm-' + ps + ' ' + ps + ' rm-n' + cur.n;
       root.innerHTML = '<div class="pavatar team0' + (rel ? ' giftable' : '') + '"><span class="avatar" style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' + avatarInner(p) + '</span>' +
-        '<span class="pgifts"></span><span class="rm-count"></span><span class="rm-open"></span></div><span class="pname">' + esc(p.name) + '</span><span class="rm-tot"></span>';
-      var plate = root.firstChild; if (rel) plate.onclick = giftClick(seat);
+        '<span class="pgifts"></span><span class="rm-count"></span><span class="rm-open"></span></div><span class="pname">' + esc(p.name) + '</span>';
+      var plate = root.firstChild; plate.onclick = rel ? giftClick(seat) : openEmotes;
       board.appendChild(root);
       seats[rel] = { root: root, plate: plate, seat: seat, pos: ps };
     }
@@ -69,6 +69,9 @@
     var hud = document.querySelector('#game .hud'); hud.insertBefore(log, hud.querySelector('.hud-right'));
     var bar = document.createElement('div'); bar.className = 'rm-bar rm'; bar.id = 'rmBar'; $('myHand').before(bar);
   }
+
+  // no emote button in this mode: a tap on my own picture opens the emotes
+  function openEmotes(e) { e.stopPropagation(); if (active() && !window.SPECTATING) $('btnEmoji').click(); }
 
   /* ---------- my cards ---------- */
   function mine() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !waiting && !window.SPECTATING; }
@@ -103,11 +106,11 @@
     var s = selected(), m = R.meld(s), opened = me().opened, my = mine(), play = my && cur.step === 'play', h = '', b = '';
     if (!opened && staged.length) {
       var ms = staged.map(R.meld), o = R.opening(ms, cur.need);
-      h = '<div class="rm-stage">' + ms.map(function (x, i) {
+      h = '<div class="rm-stage"><div class="rm-sgroups">' + ms.map(function (x, i) {
         return '<button type="button" class="rm-sgroup" data-un="' + i + '">' + x.cards.map(function (id) { return '<span class="card" data-c="' + esc(id) + '">' + cardIn(id) + '</span>'; }).join('') + '<em>' + R.points(x) + '</em></button>';
-      }).join('') + '<span class="rm-spts' + (o.points >= cur.need ? ' ok' : '') + '" dir="ltr">' + o.points + ' / ' + cur.need + '</span></div>';
+      }).join('') + '</div><span class="rm-spts' + (o.points >= cur.need ? ' ok' : '') + '" dir="ltr">' + o.points + ' / ' + cur.need + '</span>';
       var why = o.points >= cur.need && !o.natural ? t('rmNeedRun') : play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : '';
-      b += '<button type="button" class="btn small green" data-act="open"' + (play && o.ok && !why ? '' : ' disabled') + '>' + t('rmOpenBtn') + '</button>';
+      h += '<button type="button" class="btn small green" data-act="open"' + (play && o.ok && !why ? '' : ' disabled') + '>' + t('rmOpenBtn') + '</button></div>';
       if (why) h += '<span class="rm-why">' + why + '</span>';
     }
     if (!opened) b += '<button type="button" class="btn small" data-act="stage"' + (m ? '' : ' disabled') + '>＋ ' + t('rmStage') + (m ? ' <bdi>' + R.points(m) + '</bdi>' : '') + '</button>';
@@ -135,20 +138,28 @@
       return '<span class="card" data-c="' + esc(id) + '">' + cardIn(id) + as + '</span>';
     }).join('') + '</button>';
   }
+  // the combinations grouped by the player who laid them: beside that player on a wide screen, one after the other on a tall one
+  function zonesHtml(v) {
+    var h = '';
+    for (var rel = 0; rel < v.n; rel++) {
+      var seat = (v.mySeat + rel) % v.n, own = v.melds.map(function (m, i) { return m.owner === seat ? meldHtml(m, i) : ''; }).join('');
+      if (own) h += '<div class="rm-zone" data-z="' + (POS[v.n] || POS[4])[rel] + '">' + own + '</div>';
+    }
+    return h;
+  }
   function render(v) {
     sizeCards(); syncHand(v);
     var my = mine(), dr = my && v.step === 'draw';
     var disc = v.disc.map(function (id, k) { return '<div class="card" style="--r:' + ((k - v.disc.length + 1) * 7) + 'deg">' + cardIn(id) + '</div>'; }).join('');
-    $('tableCards').innerHTML = '<div class="rm-center"><div class="rm-piles">' +
+    $('tableCards').innerHTML = '<div class="rm-center">' +
       '<button type="button" class="rm-pile' + (dr ? ' go' : '') + '" id="rmStock">' + (v.stock ? '<div class="card"><img alt="" src="' + Cards.back + '"></div>' : '<div class="rm-empty">⟳</div>') + '<span class="rm-n">' + v.stock + '</span></button>' +
-      '<button type="button" class="rm-pile' + (dr && !v.noDisc && v.disc.length ? ' go' : '') + '" id="rmDisc">' + (disc || '<div class="rm-empty"></div>') + '</button></div>' +
-      '<div class="rm-melds" id="rmMelds">' + (v.melds.length ? v.melds.map(meldHtml).join('') : '<div class="rm-nomeld">' + t('rmNoMelds', { n: v.need }) + '</div>') + '</div></div>';
+      '<button type="button" class="rm-pile' + (dr && !v.noDisc && v.disc.length ? ' go' : '') + '" id="rmDisc">' + (disc || '<div class="rm-empty"></div>') + '</button>' +
+      '<div class="rm-melds" id="rmMelds">' + (v.melds.length ? zonesHtml(v) : '<div class="rm-nomeld">' + t('rmNoMelds', { n: v.need }).replace(/<br\s*\/?>/, portrait() ? '<br>' : ' · ') + '</div>') + '</div></div>';
     if (drag && drag.moved) drag.dirty = true; else renderHand();
     for (var r in seats) {
       var se = seats[r], p = v.players[se.seat];
-      se.plate.querySelector('.rm-count').textContent = p.count;
-      se.plate.querySelector('.rm-open').textContent = p.opened ? '71 ✓' : '';
-      se.root.querySelector('.rm-tot').textContent = p.total;
+      se.plate.querySelector('.rm-count').innerHTML = '<b>' + p.count + '</b><small>' + p.total + '</small>'; // cards in the hand, then points so far
+      se.plate.querySelector('.rm-open').textContent = p.opened ? (p.openPts || R.CFG.OPEN) + ' ✓' : ''; // the points they opened with: the next opening must be higher
       se.root.classList.toggle('turn', v.phase === 'play' && v.turn === se.seat);
       se.root.classList.toggle('rm-opened', p.opened);
     }
@@ -156,34 +167,56 @@
     deadline = v.timeLeft > 0 ? performance.now() + v.timeLeft : 0;
     $('turnBar').classList.toggle('show', deadline > 0 && my); tick();
     var hint = $('hint'); hint.classList.toggle('me', my);
-    hint.innerHTML = v.phase !== 'play' ? '' : !my ? t('rmTurnOf', { name: esc(nameOf(v.turn)) }) : dr ? t(v.noDisc ? 'rmDrawStock' : 'rmDraw') : me().opened ? t('rmPlayOpened') : t('rmPlay', { n: v.need });
+    hint.innerHTML = v.phase !== 'play' ? '' : !my ? t('rmTurnOf', { name: esc(nameOf(v.turn)) }) : dr ? t(v.noDisc ? 'rmDrawStock' : 'rmDraw') : me().opened ? t('rmPlayOpened') : v.first ? t('rmPlayFirst', { n: v.need }) : t('rmPlay', { n: v.need });
     layout();
   }
 
-  // the middle takes the room left between the players, my cards and the top bar; combinations shrink so that all of them are visible
+  /* Places the piles and the combinations (all positions inside the table zone, which covers the screen above my cards).
+     Wide screen: the draw pile lies on its side beside the top buttons, the thrown cards are in the centre, and every player's
+     combinations are beside that player. Tall screen: the piles are just above my buttons, the combinations between them and the players. */
+  function fit(ms, W, H, max) { // the widest card so that these combinations all fit in W x H
+    for (var w = max; w > 16; w -= 1) {
+      var x = 0, rows = 1, wide = false;
+      ms.forEach(function (m) { var mw = w + (m.cards.length - 1) * w * .5 + 13; if (mw - 7 > W) wide = true; if (x && x + mw > W) { rows++; x = 0; } x += mw; });
+      if (!wide && rows * (w * 1.42 + 11) - 6 <= H) break;
+    }
+    return w;
+  }
+  function meldsIn(el) { return Array.prototype.map.call(el.querySelectorAll('.rm-meld'), function (b) { return cur.melds[+b.dataset.m]; }); } // in the order they are on the screen
+  function put(el, x, y, w, h) { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px'; }
   function layout() {
-    var z = document.querySelector('#game .table-zone'), hz = rectOf(document.querySelector('#game .hand-zone')), g = rectOf($('game')), p = portrait();
-    var top = rectOf(document.querySelector('#game .hud-left')); top = top.top + top.height;
-    var L = g.left + 10, Rt = g.left + g.width - 10, lg = $('rmLog');
-    if (lg && lg.offsetHeight) { var lr = rectOf(lg); top = Math.max(top, lr.top + lr.height); }
-    for (var k in seats) {
-      var se = seats[k]; if (se.pos === 'bottom') continue;
-      var r = rectOf(se.root);
-      if (p || se.pos === 'top') top = Math.max(top, r.top + r.height);
-      else if (se.pos === 'left') L = Math.max(L, r.left + r.width + 8); else Rt = Math.min(Rt, r.left - 8);
-    }
-    top += 6;
-    var bottom = hz.top - 4;
-    z.style.cssText = 'left:' + (L - g.left) + 'px;top:' + (top - g.top) + 'px;width:' + Math.max(120, Rt - L) + 'px;height:' + Math.max(90, bottom - top) + 'px;transform:none';
-    $('game').style.setProperty('--rm-hz', (g.top + g.height - hz.top) + 'px');
     var box = $('rmMelds'); if (!box) return;
-    var W = box.clientWidth, H = box.clientHeight, max = Math.min(cssPx('--cw', 60) * .95, 84), w = max;
-    for (; w > 20; w -= 1) {
-      var x = 0, rows = 1, lh = w * 1.42 + 12;
-      cur.melds.forEach(function (m) { var mw = w + (m.cards.length - 1) * w * .5 + 16; if (x && x + mw > W) { rows++; x = 0; } x += mw; });
-      if (rows * lh <= H) break;
+    var g = rectOf($('game')), p = portrait(), z = document.querySelector('#game .table-zone');
+    function rel(el) { var r = rectOf(el); return { l: r.left - g.left, t: r.top - g.top, r: r.left - g.left + r.width, b: r.top - g.top + r.height }; }
+    var bottom = rel(document.querySelector('#game .hand-zone')).t - 4, W = g.width, hud = rel(document.querySelector('#game .hud-left')), lg = $('rmLog');
+    var under = lg && lg.offsetHeight ? Math.max(hud.b, rel(lg).b) : hud.b, max = Math.min(cssPx('--cw', 60) * .95, 84);
+    z.style.cssText = 'left:0;top:0;width:100%;height:' + Math.max(120, bottom) + 'px;transform:none';
+    $('game').style.setProperty('--rm-hz', (g.height - bottom - 4) + 'px');
+    var cw = cssPx('--cw', 60), st = $('rmStock'), di = $('rmDisc'), no = box.querySelector('.rm-nomeld'), s = {}, k;
+    for (k in seats) s[seats[k].pos] = rel(seats[k].root);
+    box.classList.toggle('rm-split', !p);
+    if (p) {
+      var top = under; for (k in s) if (k !== 'bottom') top = Math.max(top, s[k].b);
+      var ph = cw * 1.42, py = bottom - ph - 10;
+      put(st, 10, py, cw, ph); put(di, (W - cw) / 2, py, cw, ph);
+      put(box, 8, top + 8, W - 16, Math.max(40, py - top - 20));
+      box.style.setProperty('--mw', fit(meldsIn(box), W - 16, py - top - 20, max) + 'px');
+      return;
     }
-    box.style.setProperty('--mw', w.toFixed(0) + 'px');
+    // the draw pile on its side, right of the top buttons
+    var sw = Math.min(cw * .92, (hud.b - hud.t) * 1.05), sx = hud.r + 34;
+    st.style.setProperty('--s', sw + 'px'); put(st, sx, Math.max(6, (hud.t + hud.b) / 2 - sw / 2), sw * 1.42, sw);
+    var tb = s.top ? s.top.b : hud.b, room = bottom - tb, dw = Math.min(cw, room * .4 / 1.42), dh = dw * 1.42, side = (room - dh) / 2, dy = tb + side;
+    di.style.setProperty('--w', dw + 'px'); put(di, (W - dw) / 2, dy, dw, dh);
+    put(box, 0, 0, W, bottom);
+    var mid = cur.n === 2 ? W - 60 : Math.max(W * .37, dw + 40), L = (s.left ? s.left.r : 20) + 8, Rt = (s.right ? s.right.l : W - 20) - 8, c0 = (W - mid) / 2, c1 = (W + mid) / 2;
+    var sideTop = Math.max(under, sx && hud.b) + 6, hr = rel(document.querySelector('#game .hud-right')).b + 6;
+    var Z = { top: [c0, tb + 1, mid, side - 4], bottom: [c0, dy + dh + 4, mid, side - 4], left: [L, sideTop, c0 - L - 6, bottom - sideTop], right: [c1 + 6, hr, Rt - c1 - 6, bottom - hr] };
+    box.querySelectorAll('.rm-zone').forEach(function (el) {
+      var q = Z[el.dataset.z], ms = meldsIn(el);
+      put(el, q[0], q[1], q[2], q[3]); el.style.setProperty('--mw', fit(ms, q[2], q[3], max) + 'px');
+    });
+    if (no) put(no, c0, dy + dh + 6, mid, Math.max(20, side - 10));
   }
 
   function logLine(e) {
@@ -227,6 +260,7 @@
     Sfx.click(); send({ type: 'throw', id: id });
   }
   function draw(from) {
+    if (from === 'disc' && mine() && cur.step === 'draw' && cur.firstLap && cur.disc.length) return say('rmFirstLap');
     if (!mine() || cur.step !== 'draw' || (from === 'disc' && (cur.noDisc || !cur.disc.length))) return;
     Sfx.unlock(); Sfx.click(); send({ type: 'draw', from: from });
   }
@@ -408,7 +442,7 @@
   }
   async function dealAnim(v) {
     var from = pileRect('rmStock'), k = 0, fl = []; if (!from) return;
-    for (; k < R.CFG.HAND * v.n && active(); k++) {
+    for (; k < R.CFG.HAND * v.n + R.CFG.FIRST_EXTRA && active(); k++) {
       var seat = (v.starter + k) % v.n, to = seatRect(seat), g = ghost(null, from, 50 + k);
       if (k % 4 === 0) Sfx.deal(0);
       fl.push(glide(g, { left: to.left + Math.random() * 12 - 6, top: to.top, width: to.width, height: to.height }, 320).then((function (x) { return function () { x.remove(); }; })(g)));
@@ -464,7 +498,7 @@
       if (!live()) return;
     }
     cur = v; waiting = false;
-    if (first) buildSeats();
+    if (first) { buildSeats(); [500, 1300].forEach(function (ms) { setTimeout(function () { if (live() && cur) layout(); }, ms); }); } // again once the screen has finished appearing
     var dr = ev.filter(function (x) { return x.type === 'rmDraw' && x.seat === v.mySeat; })[0];
     if (dr) fresh1 = dr.card; else if (v.turn !== v.mySeat) fresh1 = null;
     if (start && !same) {
@@ -488,7 +522,7 @@
       if (!live()) return;
     }
     if (v.phase === 'roundEnd' || v.phase === 'matchEnd') showResult(v);
-    else if (v.phase === 'play' && v.turn === v.mySeat && v.step === 'draw' && !v.noDisc) Sfx.turn();
+    else if (v.phase === 'play' && v.turn === v.mySeat && ev.some(function (x) { return x.type === 'rmThrow' || x.type === 'roundStart'; })) Sfx.turn();
   }
 
   /* ---------- results ---------- */

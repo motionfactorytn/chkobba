@@ -7,8 +7,10 @@
   'use strict';
 
   var CFG = {
-    MIN: 2, MAX: 4,            // players
+    PLAYERS: [2, 4],           // 2 or 4 players, never 3
     HAND: 14,                  // cards dealt to each player
+    FIRST_EXTRA: 1,            // the player who starts gets one card more: no draw, they throw the first card of the table
+    FIRST_LAP_TAKE: false,     // may a thrown card be taken while everybody plays their first turn?
     DECKS: 2, JOKERS: 4,       // 2 x 52 + 4 = 108 cards
     OPEN: 71,                  // points needed to open
     OPEN_ABOVE_LAST: true,     // after an opening of 81, the next player needs 82
@@ -17,7 +19,7 @@
     MIN_NATURAL: 2,            // real cards in every combination
     TARGET: 500,               // the match ends when somebody reaches this; the lowest total wins
     NOT_OPENED: 100,           // a player who never opened takes this, whatever they hold
-    ZALTA: 50,                 // closing with the card the previous player just threw: that player takes this on top
+    ZALTA: 50,                 // getting rid of all the cards with the card the previous player just threw: that player takes this on top
     HAND_ACE: 10, HAND_FACE: 10, HAND_JOKER: 25, // cards left in the hand (2 to 10: their number)
     RESHUFFLES: 2,             // the thrown cards become a new pile this many times; then the round is a draw (0 points)
     TURN_MS: 60000             // online: time for a whole turn

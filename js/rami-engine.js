@@ -21,12 +21,12 @@
   function pushLog(st, e) { st.log.push(e); if (st.log.length > 30) st.log.shift(); }
 
   function createMatch(opts) {
-    var n = Math.max(CFG.MIN, Math.min(CFG.MAX, (opts.players || []).length || 4));
+    var n = (opts.players || []).length === 2 ? 2 : 4;
     var st = { variant: 'rami', n: n, players: [], round: 0, starter: -1, turn: 0, phase: 'lobby', step: 'draw', seq: 0, events: [], log: [],
                stock: [], disc: [], melds: [], need: CFG.OPEN, shuffles: 0, took: null, tookFrom: -1, drawn: null, noDisc: false, thrower: -1, results: null, winners: null };
     for (var i = 0; i < n; i++) {
       var p = (opts.players || [])[i] || {};
-      st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, av: p.av || '', hand: [], opened: false, total: 0 });
+      st.players.push({ name: p.name || ('P' + (i + 1)), kind: p.kind || 'bot', uid: p.uid || null, av: p.av || '', hand: [], opened: false, openPts: 0, total: 0 });
     }
     return st;
   }
@@ -35,17 +35,21 @@
     st.round += 1;
     st.starter = st.round === 1 ? Math.floor(Math.random() * st.n) : (st.starter + 1) % st.n;
     st.stock = shuffle(R.newDeck());
-    st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; });
-    st.disc = [st.stock.pop()];
+    st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; });
+    st.disc = []; // the first player throws the first card
     st.melds = []; st.need = CFG.OPEN; st.shuffles = 0; st.results = null; st.winners = null;
     st.phase = 'play'; st.turn = st.starter; st.thrower = -1;
-    newTurn(st);
+    st.lap = -1; newTurn(st);
+    // they start with 15 cards and do not draw
+    var fp = st.players[st.starter]; fp.hand = fp.hand.concat(st.stock.splice(0, CFG.FIRST_EXTRA)); st.step = 'play';
     st.log = [{ k: 'start', seat: st.starter }];
     st.events = [{ type: 'roundStart', starter: st.starter }, { type: 'rmDeal' }];
     st.seq++;
   }
   function newTurn(st) { st.tid = (st.tid || 0) + 1; // one number per turn: the turn clock does not restart at every step
-    st.step = 'draw'; st.took = null; st.tookFrom = -1; st.drawn = null; st.noDisc = false; }
+    st.step = 'draw'; st.took = null; st.tookFrom = -1; st.drawn = null;
+    st.lap++; // turns played in this round: 0 to n - 1 = everybody's first turn
+    st.noDisc = !CFG.FIRST_LAP_TAKE && st.lap < st.n; }
 
   /* ---------- end of a round / match ---------- */
   function endRound(st, closer, ev) {
@@ -118,10 +122,10 @@
       if (ms.some(function (x) { return !x; })) return false;
       var o = R.opening(ms, st.need);
       if (!o.ok || (st.took && all.indexOf(st.took) < 0)) return false; // the taken card must be part of the opening
-      p.hand = without(p.hand, all); p.opened = true;
+      p.hand = without(p.hand, all); p.opened = true; p.openPts = o.points;
       var first = st.melds.length;
       ms.forEach(function (x) { x.owner = seat; st.melds.push(x); });
-      if (CFG.OPEN_ABOVE_LAST) st.need = o.points + 1;
+      if (CFG.OPEN_ABOVE_LAST) st.need = Math.max(st.need, o.points + 1); // above the highest opening so far
       ev.push({ type: 'rmOpen', seat: seat, first: first, n: ms.length, ids: all, points: o.points });
       pushLog(st, { k: 'open', seat: seat, n: o.points });
     } else if (mv.type === 'meld') {
@@ -156,10 +160,10 @@
     return {
       variant: 'rami', seq: st.seq, n: st.n, mySeat: seat, phase: st.phase, step: st.step, round: st.round, starter: st.starter, turn: st.turn,
       tid: st.tid, need: st.need, target: CFG.TARGET, stock: st.stock.length, disc: st.disc.slice(-3), discCount: st.disc.length,
-      took: st.took, noDisc: st.noDisc, drawn: seat === st.turn ? st.drawn : null,
+      took: st.took, noDisc: st.noDisc, firstLap: st.lap < st.n, first: st.lap === 0, drawn: seat === st.turn ? st.drawn : null,
       melds: st.melds.map(function (m) { return { kind: m.kind, suit: m.suit, lo: m.lo, rank: m.rank, owner: m.owner, cards: m.cards.slice() }; }),
       hand: seat >= 0 ? st.players[seat].hand.slice() : [],
-      players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, total: p.total }; }),
+      players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, openPts: p.openPts, total: p.total }; }),
       results: end ? st.results : null, winners: st.winners ? st.winners.slice() : null, log: st.log.slice(-8),
       // a card from the pile is only known by the player who drew it
       events: (st.events || []).map(function (e) {
@@ -253,6 +257,16 @@
     });
     return { type: 'throw', id: best };
   }
+  // the smallest opening among the combinations found: opening with everything would ask the next players for far too many
+  // points. The other combinations are laid right after, in the same turn.
+  function smallestOpening(melds, need, must) {
+    var ms = melds.map(R.meld), best = null, bp = Infinity;
+    for (var mask = 1; mask < 1 << melds.length; mask++) {
+      var pick = melds.filter(function (_, i) { return mask >> i & 1; }), o = R.opening(ms.filter(function (_, i) { return mask >> i & 1; }), need);
+      if (o.ok && o.points < bp && (!must || pick.some(function (g) { return g.indexOf(must) >= 0; }))) { bp = o.points; best = pick; }
+    }
+    return best || melds;
+  }
   function botMove(st, seat, level) {
     var p = st.players[seat], top = st.disc[st.disc.length - 1], sol, i, x;
     if (st.step === 'draw') {
@@ -269,7 +283,7 @@
     }
     if (!p.opened) {
       sol = solve(p.hand, { need: st.need, must: st.took });
-      if (sol) return { type: 'open', melds: sol.melds };
+      if (sol) return { type: 'open', melds: smallestOpening(sol.melds, st.need, st.took) };
       if (st.took) return { type: 'back' };
       return pickThrow(st, seat, level);
     }
@@ -292,5 +306,5 @@
   }
 
   window.Rami = { createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, autoMove: autoMove,
-    solve: solve, fits: fits, TURN_MS: CFG.TURN_MS, MIN: CFG.MIN, MAX: CFG.MAX };
+    solve: solve, fits: fits, TURN_MS: CFG.TURN_MS };
 })();

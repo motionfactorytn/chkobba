@@ -399,7 +399,7 @@
     this.invites = {}; // invitation token -> time (a friend I invited joins without waiting for my OK)
     this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' || variant === 'rami' ? variant : 'classic';
     this.mode = this.variant === 'cheat' || this.variant === 'behim' || this.variant === 'rami' ? 4 : 2;
-    if (opts.mode) this.mode = this.variant === 'cheat' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : this.variant === 'rami' ? Math.max(2, Math.min(4, opts.mode)) : opts.mode === 4 ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start)
+    if (opts.mode) this.mode = this.variant === 'cheat' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : this.variant === 'rami' ? (opts.mode === 2 ? 2 : 4) : opts.mode === 4 ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start); RAMI: 2 or 4
     this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
@@ -693,7 +693,7 @@
     if (this.game) return;
     if (this.variant === 'cheat') return; // always 4
     if (this.variant === 'behim') { if (mode >= 3 && mode <= 5 && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
-    if (this.variant === 'rami') { if (mode >= 2 && mode <= 4 && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
+    if (this.variant === 'rami') { if ((mode === 2 || mode === 4) && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (this.variant === 'm50') { if ((mode === 2 || mode === 4) && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (mode === 2 && !this.canSet1v1()) return;
     this.mode = mode; this._broadcast();

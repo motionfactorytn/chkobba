@@ -11,29 +11,37 @@
 .rm-ix.jk { color: #7a3fd0; }
 
 /* players */
-.rm-count { position: absolute; z-index: 4; right: -6px; bottom: -4px; min-width: 26px; padding: 1px 6px; border-radius: 99px; background: #0c3a3e; color: #fff; font-weight: 900; font-size: 13px; text-align: center; box-shadow: 0 0 0 2px #57d6cf, 0 3px 6px rgba(0, 0, 0, .4); }
+.rm-count { position: absolute; z-index: 4; right: -11px; bottom: -8px; min-width: 32px; height: 32px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 99px; background: #0c3a3e; color: #fff; text-align: center; direction: ltr; line-height: 1; box-shadow: 0 0 0 2px #57d6cf, 0 3px 6px rgba(0, 0, 0, .4); }
+.rm-count b { font-weight: 900; font-size: 14px; }
+.rm-count small { font-weight: 900; font-size: 10px; color: #ffe27a; }
 .rm-open { position: absolute; z-index: 5; left: 50%; top: -9px; transform: translateX(-50%); padding: 1px 7px; border-radius: 99px; background: #2f9a22; color: #fff; font-weight: 900; font-size: 11px; white-space: nowrap; direction: ltr; box-shadow: 0 0 0 2px #c9ff9a; }
 .rm-open:empty { display: none; }
-.rm-tot { padding: 0 8px; border-radius: 99px; background: rgba(12, 58, 62, .85); color: #ffe27a; font-weight: 900; font-size: 12px; direction: ltr; }
 #game.mode-rami .seat { gap: 2px; }
 #game.mode-rami .seat.rm-top { top: calc(14px + var(--safe-t)); }
 #game.mode-rami .seat.rm-bottom { right: 12px; bottom: calc(10px + var(--safe-b)); z-index: 6; }
 #game.mode-rami .seat.rm-left, #game.mode-rami .seat.rm-right { top: 42%; }
 @media (orientation: landscape) { #game.mode-rami .seat.rm-left { left: 22px; } #game.mode-rami .seat.rm-right, #game.mode-rami .seat.rm-bottom { right: 22px; } } /* rings and badges stay on the screen */
 
-/* the middle: the two piles, then the combinations (position and card size set by layout()) */
+/* the two piles and the combinations (positions and card sizes set by layout()) */
 #game.mode-rami .table-zone { display: block; }
 #game.mode-rami .table-cards { display: block; width: 100%; height: 100%; min-height: 0; }
-.rm-center { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; }
-.rm-piles { flex: none; display: flex; gap: 14px; align-items: center; justify-content: center; }
-.rm-pile { position: relative; width: var(--cw); height: calc(var(--cw) * 1.42); padding: 0; border-radius: 9px; }
-.rm-pile .card { --w: var(--cw); position: absolute; inset: 0; width: 100%; height: 100%; rotate: var(--r, 0deg); }
+.rm-center { position: relative; width: 100%; height: 100%; }
+.rm-pile { position: absolute; z-index: 2; --w: var(--cw); padding: 0; border-radius: 9px; }
+.rm-pile .card { position: absolute; inset: 0; width: 100%; height: 100%; rotate: var(--r, 0deg); }
 .rm-pile .card > img { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .4)); }
 .rm-pile.go { cursor: pointer; animation: rmGo 1.1s ease-in-out infinite; }
 @keyframes rmGo { 0%, 100% { filter: drop-shadow(0 0 3px #b9ff8a); } 50% { filter: drop-shadow(0 0 6px #b9ff8a) drop-shadow(0 0 16px rgba(185, 255, 138, .95)); transform: translateY(-4px); } }
 .rm-empty { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9px; border: 2px dashed rgba(255, 255, 255, .4); color: rgba(255, 255, 255, .7); font-size: 22px; }
 .rm-n { position: absolute; z-index: 4; left: 50%; bottom: -9px; transform: translateX(-50%); padding: 0 9px; border-radius: 99px; background: rgba(0, 0, 0, .7); color: #fff; font-weight: 900; font-size: 12px; }
-.rm-melds { flex: 1 1 0; min-width: 0; min-height: 0; align-self: stretch; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px 8px; overflow: hidden; }
+.rm-melds { position: absolute; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px 7px; pointer-events: none; }
+.rm-melds > * , .rm-meld { pointer-events: auto; }
+.rm-zone { display: contents; }
+/* wide screen: every player's combinations beside that player */
+.rm-split .rm-zone { position: absolute; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 5px 7px; pointer-events: none; }
+.rm-split .rm-zone[data-z="top"] { align-content: flex-start; }
+.rm-split .rm-zone[data-z="left"] { justify-content: flex-start; }
+.rm-split .rm-zone[data-z="right"] { justify-content: flex-end; }
+.rm-split .rm-nomeld { position: absolute; display: grid; place-items: center; padding: 0; background: none; }
 .rm-meld { display: flex; direction: ltr; padding: 2px 3px 3px; border-radius: 8px; background: rgba(0, 0, 0, .2); box-shadow: inset 0 -3px 0 var(--oc); }
 .rm-meld .card { --w: var(--mw); width: var(--mw); height: calc(var(--mw) * 1.42); }
 .rm-meld .card + .card { margin-left: calc(var(--mw) * -.5); }
@@ -50,20 +58,23 @@
 #game.mode-rami .hand-zone { padding: 0 6px; }
 #game.mode-rami .hint { height: auto; min-height: 18px; margin-bottom: 3px; font-size: 13px; text-align: center; }
 #game.mode-rami .hand-zone .turn-bar { height: 7px; margin-bottom: 3px; }
-.rm-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; max-width: calc(100vw - 230px); }
+.rm-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; max-width: calc(100vw - 180px); }
 #game.mode-rami .hand-zone > .rm-bar { pointer-events: none; }
 .rm-bar > * { pointer-events: auto; }
 .rm-acts { display: flex; gap: 6px; justify-content: center; }
 .rm-acts .btn.small { min-height: 38px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
 .rm-acts .btn[disabled] { filter: grayscale(.7) brightness(.75); opacity: .75; pointer-events: none; }
 .rm-acts .rm-throw { background: linear-gradient(180deg, #ff9d7a, #ee5a3f); color: #fff; box-shadow: 0 4px 0 #a8321b; }
-.rm-stage { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; direction: ltr; padding: 3px 8px; border-radius: 12px; background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 2px rgba(87, 214, 207, .6); }
-.rm-sgroup { position: relative; display: flex; padding: 0 0 0 2px; }
+.rm-stage { display: flex; align-items: center; gap: 7px; direction: ltr; min-width: 0; max-width: 100%; padding: 3px 4px 3px 8px; border-radius: 14px; background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 2px rgba(87, 214, 207, .6); }
+.rm-sgroups { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 1px 5px 4px 0; overflow-x: auto; scrollbar-width: none; }
+.rm-stage > .btn.small { flex: none; min-height: 38px; padding: 0 14px; font-size: 14px; }
+.rm-stage > .btn[disabled] { filter: grayscale(.7) brightness(.75); opacity: .75; pointer-events: none; }
+.rm-sgroup { position: relative; display: flex; flex: none; padding: 0 0 0 2px; }
 .rm-sgroup .card { --w: 28px; width: 28px; height: 40px; }
 .rm-sgroup .card + .card { margin-left: -12px; }
 .rm-sgroup .rm-ix { font-size: 11px; }
 .rm-sgroup em { position: absolute; right: -4px; bottom: -3px; padding: 0 5px; border-radius: 99px; background: #0c3a3e; color: #fff; font: 900 11px/1.4 Arial, sans-serif; }
-.rm-spts { padding: 2px 9px; border-radius: 99px; background: #7a2413; color: #fff; font-weight: 900; font-size: 14px; }
+.rm-spts { flex: none; white-space: nowrap; padding: 2px 9px; border-radius: 99px; background: #7a2413; color: #fff; font-weight: 900; font-size: 14px; }
 .rm-spts.ok { background: #2f9a22; }
 .rm-why { color: #ffd257; font-weight: 900; font-size: 12px; text-shadow: 0 1px 2px #000; }
 
@@ -83,36 +94,31 @@
 .rm-mark { position: fixed; z-index: 60; width: 6px; border-radius: 3px; background: #ffd257; box-shadow: 0 0 12px #ffd257; pointer-events: none; }
 #game.mode-rami.rm-dealing .my-hand, #game.mode-rami.rm-dealing .rm-bar { visibility: hidden; }
 
-/* emote button beside my cards, history under the buttons */
-#game.mode-rami .emote-btn { left: 12px; bottom: calc(12px + var(--safe-b)); width: 64px; height: 64px; }
-#game.mode-rami .emote-btn svg { width: 36px; height: 36px; }
-#game.mode-rami .emote-panel { left: 12px; bottom: calc(92px + var(--safe-b)); }
+/* emotes: a tap on my own picture (no button in this mode); the panel opens beside it. The history is under the buttons */
+#game.mode-rami .emote-btn { display: none; }
+#game.mode-rami .seat.rm-bottom .pavatar { cursor: pointer; }
+#game.mode-rami .emote-panel { left: auto; right: calc(var(--av) + 44px); bottom: calc(14px + var(--safe-b)); transform-origin: 100% 100%; }
 #game.mode-rami .rm-log { grid-column: 1 / 3; grid-row: 2; justify-self: start; min-width: 0; max-width: min(360px, calc(50vw - var(--av) / 2 - 30px)); margin: 4px 0 0 6px; padding: 3px 10px; border-radius: 12px; background: rgba(0, 0, 0, .35); color: #fff; font-size: 11.5px; line-height: 1.45; overflow: hidden; }
 .rm-log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 .rm-log div:last-child { opacity: 1; }
 .rm-log b { color: #8ff0ea; }
 
 @media (orientation: portrait) {
-  .rm-center { flex-direction: column-reverse; gap: 6px; }
-  .rm-melds { align-self: auto; width: 100%; }
-  .rm-piles { padding-bottom: 12px; min-height: calc(var(--cw) * 1.42 + 14px); }
-  .rm-bar { max-width: 100vw; flex-direction: column; }
+  .rm-bar { max-width: 100%; flex-direction: column; gap: 6px; }
+  .rm-acts .btn.small { padding: 0 10px; }
   .rm-acts { flex-wrap: wrap; }
   #game.mode-rami .rm-log { max-width: calc(100vw - 150px); }
   .rm-log div:nth-last-child(n+3) { display: none; }
-  /* the other players side by side at the top; me and the emote button beside the piles */
+  /* the other players side by side at the top; me beside the piles */
   #game.mode-rami .seat.rm-left, #game.mode-rami .seat.rm-top, #game.mode-rami .seat.rm-right { top: calc(120px + var(--safe-t)); bottom: auto; right: auto; transform: translateX(-50%); }
   #game.mode-rami .seat.rm-left { left: 17%; } #game.mode-rami .seat.rm-top { left: 50%; } #game.mode-rami .seat.rm-right { left: 83%; }
-  #game.mode-rami .seat.rm-n3.rm-left { left: 28%; } #game.mode-rami .seat.rm-n3.rm-right { left: 72%; }
   #game.mode-rami .seat.rm-bottom { right: 10px; bottom: calc(var(--rm-hz, 240px) + 6px); }
-  #game.mode-rami .emote-btn { left: 10px; bottom: calc(var(--rm-hz, 240px) + 10px); width: 58px; height: 58px; }
-  #game.mode-rami .emote-panel { left: 10px; bottom: calc(var(--rm-hz, 240px) + 84px); }
+  #game.mode-rami .emote-panel { right: 10px; bottom: calc(var(--rm-hz, 240px) + var(--av) + 40px); }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .rm-log div:nth-last-child(n+2) { display: none; }
   #game.mode-rami .rm-log { font-size: 10.5px; padding: 1px 8px; margin-top: 0; }
-  .rm-piles { gap: 8px; }
-  .rm-acts .btn.small { min-height: 32px; font-size: 13px; padding: 0 10px; }
+  .rm-acts .btn.small, .rm-stage > .btn.small { min-height: 32px; font-size: 13px; padding: 0 10px; }
   #game.mode-rami .my-hand { margin-bottom: calc(4px + var(--safe-b)); padding-top: 12px; }
   #game.mode-rami .seat.rm-left, #game.mode-rami .seat.rm-right { top: 40%; }
   #game.mode-rami .hint { font-size: 12px; min-height: 16px; margin-bottom: 1px; }
@@ -148,4 +154,11 @@
   .mtiles.modes:has(#tileRami) { grid-template-columns: repeat(6, 1fr); gap: 16px 10px; }
   .mtiles.modes:has(#tileRami) .mtile { --h: min(27vh, calc((100vw - 52px) / 3 / .69)); grid-column: span 2; }
   .mtiles.modes:has(#tileRami) .mtile:nth-child(4) { grid-column: 2 / span 2; }
+}
+@media (orientation: landscape) {
+  /* the draw pile lies on its side beside the top buttons, its number at the end */
+  #rmStock .card { inset: auto; left: 50%; top: 50%; width: var(--s); height: calc(var(--s) * 1.42); translate: -50% -50%; rotate: 90deg; }
+  #rmStock .rm-n { left: -5px; bottom: auto; top: 50%; transform: translate(-50%, -50%); }
+  /* the top player: name beside the picture, so the combinations can start right under it */
+  #game.mode-rami .seat.rm-top { flex-direction: row; gap: 16px; translate: calc(50% - var(--av) / 2) 0; }
 }

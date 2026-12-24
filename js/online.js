@@ -230,7 +230,7 @@
     if (!signedIn()) { tab = 'rooms'; needLogin(sheet.querySelector('#olFoot'), sheet.querySelector('#olBody')); return; }
     if (Cloud.warm) Cloud.warm('notify-room'); // wake the notification sender up now, so it is quick when the room opens
     var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim'] : []).concat(ramiOn() ? ['rami'] : []), g = games[0], n = 2;
-    function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : v === 'rami' ? [2, 3, 4] : [2, 4]; }
+    function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : [2, 4]; }
     function draw() {
       var ps = players(g); if (ps.indexOf(n) < 0) n = ps[ps.length > 1 ? (g === 'behim' ? 1 : 0) : 0];
       Modal.open('<h2>＋ ' + t('olCreate') + '</h2>' +

@@ -640,9 +640,9 @@
     }
   }
 
-  /* ---------- RAMI (رامي): 2 to 4 players, 71 points to open ---------- */
-  var RM_PLAYERS = [{ v: 2, l: '2' }, { v: 3, l: '3' }, { v: 4, l: '4' }];
-  function ramiN() { return S.rmn >= 2 && S.rmn <= 4 ? S.rmn : 4; }
+  /* ---------- RAMI (رامي): 2 or 4 players, 71 points to open ---------- */
+  var RM_PLAYERS = [{ v: 2, l: '2' }, { v: 4, l: '4' }];
+  function ramiN() { return S.rmn === 2 ? 2 : 4; }
   function openRami() {
     Modal.open('<h2>' + t('rmName') + '</h2><p class="sheet-note">' + t('rmDesc') + '</p>' +
       '<div class="field"><label>' + t('m5Players') + '</label>' + seg('rmn', RM_PLAYERS, ramiN()) + '</div>' +
