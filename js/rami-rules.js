@@ -12,9 +12,12 @@
     FIRST_EXTRA: 1,            // the player who starts gets one card more: no draw, they throw the first card of the table
     FIRST_LAP_TAKE: false,     // may a thrown card be taken while everybody plays their first turn?
     DECKS: 2, JOKERS: 4,       // 2 x 52 + 4 = 108 cards
+    // first deal of a match (round 1): nobody may start with this many twin pairs (same value and same suit, like 2h 2h)
+    DEAL_PAIRS: 4,             // whatever the rest of the hand
+    DEAL_PAIRS_JOKER: 3,       // when the hand also has a joker
     OPEN: 71,                  // points needed to open
     OPEN_ABOVE_LAST: true,     // after an opening of 81, the next player needs 82
-    OPEN_NATURAL_RUN: true,    // the opening needs a sequence without a joker
+    OPEN_NATURAL_RUN: false,   // true = the opening also needs a sequence without a joker (removed: the points are enough)
     JOKER_COUNTS: true,        // in an opening a joker is worth the card it stands for
     MIN_NATURAL: 2,            // real cards in every combination
     TARGET: 500,               // the match ends when somebody reaches this; the lowest total wins
@@ -35,6 +38,17 @@
     for (c = 0; c < CFG.DECKS; c++) for (s = 0; s < 4; s++) for (r = 1; r <= 13; r++) d.push(SUITS[s] + r + 'ab'[c]);
     for (c = 1; c <= CFG.JOKERS; c++) d.push('J' + c);
     return d;
+  }
+
+  // may a player start the match with this hand? (see DEAL_PAIRS)
+  function fairHand(hand) {
+    var seen = {}, pairs = 0, joker = false;
+    hand.forEach(function (id) {
+      if (isJoker(id)) { joker = true; return; }
+      var k = suitOf(id) + rankOf(id);
+      if (seen[k]) pairs++; else seen[k] = 1;
+    });
+    return pairs < (joker ? Math.min(CFG.DEAL_PAIRS, CFG.DEAL_PAIRS_JOKER) : CFG.DEAL_PAIRS);
   }
 
   // points on the table: an ace is 1 under a 2, and 10 over a king or in a group
@@ -101,13 +115,17 @@
 
   /* Add cards to a combination on the table → { meld, back } (back = jokers that return to the hand), or null.
      - run: a real card takes the place of the joker that stands for it, or the cards make the run longer;
-     - group: a missing suit; when the real cards make the four suits complete, the joker comes back. */
+     - group: a real card of a missing suit takes the place of a joker, which comes back; without a joker it makes the group longer. */
   function extend(m, ids, end) {
     if (!ids.length) return null;
     var s = split(ids), nm;
     if (m.kind === 'set') {
       var old = split(m.cards), nat = old.nat.concat(s.nat);
-      if (!s.jok.length && old.jok.length && nat.length === 4) { nm = makeSet(nat, []); return nm ? { meld: nm, back: old.jok } : null; }
+      if (!s.jok.length && old.jok.length) {
+        var n = Math.min(old.jok.length, s.nat.length);
+        nm = makeSet(nat, old.jok.slice(n));
+        return nm ? { meld: nm, back: old.jok.slice(0, n) } : null;
+      }
       nm = makeSet(nat, old.jok.concat(s.jok));
       return nm ? { meld: nm, back: [] } : null;
     }
@@ -138,6 +156,6 @@
     return other.length ? other : out;
   }
 
-  window.RamiRules = { CFG: CFG, SUITS: SUITS, isJoker: isJoker, suitOf: suitOf, rankOf: rankOf, newDeck: newDeck, handValue: handValue, handPoints: handPoints,
+  window.RamiRules = { CFG: CFG, SUITS: SUITS, isJoker: isJoker, suitOf: suitOf, rankOf: rankOf, newDeck: newDeck, fairHand: fairHand, handValue: handValue, handPoints: handPoints,
     posValue: posValue, setValue: setValue, meld: meld, points: points, naturalRun: naturalRun, extend: extend, opening: opening, throwable: throwable };
 })();

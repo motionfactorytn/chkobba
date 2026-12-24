@@ -31,10 +31,20 @@
     return st;
   }
 
+  // first deal of a match: is every hand fair (the starter's with its 15 cards)?
+  function fairDeal(deck, n, starter) {
+    for (var i = 0; i < n; i++) {
+      var h = deck.slice(i * CFG.HAND, (i + 1) * CFG.HAND);
+      if (i === starter) h = h.concat(deck.slice(n * CFG.HAND, n * CFG.HAND + CFG.FIRST_EXTRA));
+      if (!R.fairHand(h)) return false;
+    }
+    return true;
+  }
   function startRound(st) {
     st.round += 1;
     st.starter = st.round === 1 ? Math.floor(Math.random() * st.n) : (st.starter + 1) % st.n;
     st.stock = shuffle(R.newDeck());
+    if (st.round === 1) for (var k = 0; k < 500 && !fairDeal(st.stock, st.n, st.starter); k++) shuffle(st.stock);
     st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; });
     st.disc = []; // the first player throws the first card
     st.melds = []; st.need = CFG.OPEN; st.shuffles = 0; st.results = null; st.winners = null;

@@ -109,7 +109,7 @@
       h = '<div class="rm-stage"><div class="rm-sgroups">' + ms.map(function (x, i) {
         return '<button type="button" class="rm-sgroup" data-un="' + i + '">' + x.cards.map(function (id) { return '<span class="card" data-c="' + esc(id) + '">' + cardIn(id) + '</span>'; }).join('') + '<em>' + R.points(x) + '</em></button>';
       }).join('') + '</div><span class="rm-spts' + (o.points >= cur.need ? ' ok' : '') + '" dir="ltr">' + o.points + ' / ' + cur.need + '</span>';
-      var why = o.points >= cur.need && !o.natural ? t('rmNeedRun') : play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : '';
+      var why = play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : '';
       h += '<button type="button" class="btn small green" data-act="open"' + (play && o.ok && !why ? '' : ' disabled') + '>' + t('rmOpenBtn') + '</button></div>';
       if (why) h += '<span class="rm-why">' + why + '</span>';
     }
