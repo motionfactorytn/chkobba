@@ -172,7 +172,8 @@
   function liveDot() { var d = $('liveDot'); if (d) d.classList.toggle('show', visibleRooms(rooms).length > 0); }
   function openCount() { return roomsReady ? rooms.filter(function (r) { return !r.playing; }).length : -1; }
   function maxOf(r) { return r.variant === 'cheat' ? 4 : r.mode; }
-  function canJoin(r) { return !r.playing && (r.n | 0) < maxOf(r); }
+  function sameNet(r) { return (r.net || 0) === (window.CHKOBBA_NET || 0); } // another version cannot play or watch here
+  function canJoin(r) { return sameNet(r) && !r.playing && (r.n | 0) < maxOf(r); }
 
   function renderBody() {
     if (!sheet) return;
@@ -218,7 +219,7 @@
       return '<div class="ol-room ol-v-' + r.variant + '"><img class="ol-gimg" alt="" src="assets/ui/' + GAME_IMG[r.variant] + '.png">' +
         '<div class="ol-rinfo"><b>' + t(GAMES[r.variant]) + '</b><span>' + avatar(r.host, r.av, 'sm') + esc(r.host) + (me && r.uid === me.uid ? ' · ' + t('olMyAccount') : '') + '</span>' + (r.playing ? '<em class="ol-now"><i></i>' + t('olPlaying') + '</em>' : '') + '</div>' +
         '<span class="ol-rn" dir="ltr">👤 ' + (r.n | 0) + '/' + max + '</span>' +
-        (join ? '<button type="button" class="btn green ol-join" data-code="' + esc(r.code) + '">' + t('olJoin') + '</button>'
+        (!sameNet(r) ? '<span class="ol-oldver">' + t((r.net || 0) > (window.CHKOBBA_NET || 0) ? 'olUpdate' : 'olOldVer') + '</span>' : join ? '<button type="button" class="btn green ol-join" data-code="' + esc(r.code) + '">' + t('olJoin') + '</button>'
           : '<button type="button" class="btn ol-join ol-eye" data-watch="1" data-code="' + esc(r.code) + '" title="' + esc(t('spectate')) + '" aria-label="' + esc(t('spectate')) + '">👁</button>') + '</div>';
     }).join('') + '</div>' : '<div class="ol-empty">🃏<b>' + t('olNoRooms') + '</b><span>' + t('olNoRoomsSub') + '</span></div>';
     body.querySelectorAll('.ol-join').forEach(function (b) { b.onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); if (b.dataset.watch) App.watchPublic(b.dataset.code); else App.joinPublic(b.dataset.code); }; });

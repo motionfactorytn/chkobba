@@ -375,6 +375,52 @@
     } catch (e) { /* ignore */ }
   }
 
+  /* ---------- private messages ----------
+     Everybody in a room listens to the same Realtime channel, so what is meant for one player is encrypted: host and
+     player exchange public keys (ECDH P-256) and share an AES-GCM key nobody else in the channel can compute.
+     Only signals without any card stay readable: __join, __ack, __hostHere, __probe, __bye, __hostClose, ping, who. */
+  var NET = window.CHKOBBA_NET || 0; // rooms only work between equal numbers (see config.js)
+  function b64(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+  function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function newKeys() { // → { priv, pk }
+    var c = window.crypto && window.crypto.subtle;
+    if (!c) return Promise.reject(new Error('no-crypto'));
+    return c.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']).then(function (kp) {
+      return c.exportKey('raw', kp.publicKey).then(function (raw) { return { priv: kp.privateKey, pk: b64(raw) }; });
+    });
+  }
+  // one private line. keys: promise of my keys; pk: the other side's public key; mine / theirs: 'h' or 'g' (who speaks); cid: the player
+  function Box(keys, pk, mine, theirs, cid) {
+    var c = window.crypto.subtle, enc = new TextEncoder(), n = 0, seen = {}, seenN = [];
+    this.pk = pk;
+    var key = keys.then(function (k) {
+      return c.importKey('raw', unb64(pk), { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) {
+        return c.deriveKey({ name: 'ECDH', public: pub }, k.priv, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      });
+    });
+    key.catch(function () { /* a broken public key: its messages are ignored */ });
+    var outQ = Promise.resolve(), inQ = Promise.resolve();
+    function aad(who, num) { return enc.encode(who + '|' + cid + '|' + num); }
+    // messages leave and arrive in order, one after the other
+    this.seal = function (msg, send) {
+      var txt = enc.encode(JSON.stringify(msg)), num = ++n; // written down now: the game may change before it is encrypted
+      outQ = outQ.then(function () { return key; }).then(function (k) {
+        var iv = window.crypto.getRandomValues(new Uint8Array(12));
+        return c.encrypt({ name: 'AES-GCM', iv: iv, additionalData: aad(mine, num) }, k, txt).then(function (ct) { send({ t: 'e', n: num, iv: b64(iv), c: b64(ct) }); });
+      }).catch(function (e) { slog('seal: ' + (e && e.message)); });
+    };
+    this.open = function (d, got) {
+      inQ = inQ.then(function () { return key; }).then(function (k) {
+        if (seen[d.n]) return; // the same message played again by somebody else
+        return c.decrypt({ name: 'AES-GCM', iv: unb64(d.iv), additionalData: aad(theirs, d.n) }, k, unb64(d.c)).then(function (buf) {
+          seen[d.n] = 1; seenN.push(d.n); if (seenN.length > 2000) delete seen[seenN.shift()];
+          var m = JSON.parse(new TextDecoder().decode(buf));
+          if (m && typeof m === 'object') got(m);
+        });
+      }).catch(function (e) { slog('open: ' + (e && (e.message || e.name))); });
+    };
+  }
+
   // Virtual peer connection adapter over a Supabase Realtime Broadcast channel (matches PeerJS DataConnection interface).
   function RtConn(peerId, sendFn, onClosed) {
     emitter(this);
@@ -441,6 +487,8 @@
     this._hostAt = Date.now();
     this._claimed = false;
     this._conns = {};
+    var boxes = {}; // one private line per player, kept when they are cut off
+    var keys = this._keys = this._keys || newKeys(), myPk = '';
     var topic = 'chkobba-room-' + this.code;
     clearOldChannel(sb, topic);
     var ch = this._rtCh = sb.channel(topic, {
@@ -452,6 +500,13 @@
       if (self.closed || self._rtCh !== ch) return;
       try { ch.send({ type: 'broadcast', event: 'msg', payload: { to: toCid, from: self.cid, d: data } }); } catch (e) { /* ignore */ }
     }
+
+    // to one player, for their eyes only
+    function sendPriv(toCid, data) {
+      if (data && data.t === '__bye') { sendTo(toCid, data); return; }
+      if (boxes[toCid]) boxes[toCid].seal(data, function (e) { sendTo(toCid, e); });
+    }
+    function card(x) { x.pk = myPk; x.net = NET; return x; } // my public key and version, on every "I am the host"
 
     function otherHost() {
       var st = ch.presenceState ? ch.presenceState() : {};
@@ -491,7 +546,7 @@
     function ensureConn(fromCid) {
       var c = self._conns[fromCid];
       if (!c) {
-        c = self._conns[fromCid] = new RtConn(fromCid, sendTo, function (id) { delete self._conns[id]; });
+        c = self._conns[fromCid] = new RtConn(fromCid, sendPriv, function (id) { delete self._conns[id]; });
         self._incoming(c);
         c.emit('open');
       }
@@ -511,28 +566,31 @@
         return;
       }
       if (d.t === '__probe') {
-        if (self._claimed) sendTo(p.from, { t: '__hostHere', hostAt: self._hostAt });
+        if (self._claimed) sendTo(p.from, card({ t: '__hostHere', hostAt: self._hostAt }));
         return;
       }
       if (!self._claimed) return;
-      if (self._conns[p.from]) self._conns[p.from].last = Date.now();
       if (d.t === '__bye') {
         if (self._conns[p.from]) self._conns[p.from].close(true);
         return;
       }
       if (d.t === '__join') {
-        sendTo(p.from, { t: '__ack' });
-        ensureConn(p.from);
+        sendTo(p.from, card({ t: '__ack' }));
         return;
       }
-      if (d.t === 'hello') {
-        sendTo(p.from, { t: '__ack' });
-        var c = ensureConn(p.from);
-        c.emit('data', d);
-        return;
-      }
-      if (self._conns[p.from]) self._conns[p.from].emit('data', d);
-      else if (d.t === 'pong' || d.t === 'sync' || d.t === 'move') sendTo(p.from, { t: 'who' }); // dropped here, but still there: say hello again
+      if (d.t === 'hello') { sendTo(p.from, { t: 'rejected', why: 'joinRejected' }); return; } // an old version: it cannot keep cards private
+      if (d.t !== 'e' || typeof d.c !== 'string' || typeof d.iv !== 'string') return;
+      var box = boxes[p.from];
+      if (!box && typeof d.k === 'string' && d.k.length < 200) box = boxes[p.from] = new Box(keys, d.k, 'h', 'g', p.from); // the first key of a player stays theirs
+      if (!box) { sendTo(p.from, { t: 'who' }); return; }
+      box.open(d, function (m) {
+        if (self.closed || self._rtCh !== ch) return;
+        if (m.t === 'hello') {
+          var c = ensureConn(p.from); c.last = Date.now();
+          c.emit('data', m);
+        } else if (self._conns[p.from]) { self._conns[p.from].last = Date.now(); self._conns[p.from].emit('data', m); }
+        else if (m.t === 'pong' || m.t === 'sync' || m.t === 'move') sendTo(p.from, { t: 'who' }); // dropped here, but still there: say hello again
+      });
     });
     // one ping for the whole room (every message is delivered to everybody anyway)
     this._pingAll = function () { if (self._claimed) sendTo('*', { t: 'ping', q: self.game ? self.game.st.seq : -1 }); };
@@ -560,15 +618,16 @@
     ch.on('presence', { event: 'join' }, checkTie);
 
     slog('opening room (rt): ' + this.code);
-    ch.subscribe(function (status, err) {
+    keys.then(function (k) { myPk = k.pk; if (!self.closed && self._rtCh === ch) ch.subscribe(onStatus); }, function (e) { slog('room keys: ' + (e && e.message)); if (!self.closed) self.emit('error', e); });
+    function onStatus(status, err) {
       if (self.closed || self._rtCh !== ch) return;
       if (self._claimed) { // the room is already running: a cut of my own connection, or its return
         if (status === 'SUBSCRIBED') {
           if (!self._down) return;
           clearTimeout(self._downTo); self._down = 0; self._alive();
           slog('room back (rt): ' + self.code);
-          try { ch.track({ role: 'host', hostAt: self._hostAt, cid: self.cid }); } catch (e) { /* ignore */ }
-          sendTo('*', { t: '__hostHere', hostAt: self._hostAt });
+          try { ch.track(card({ role: 'host', hostAt: self._hostAt, cid: self.cid })); } catch (e) { /* ignore */ }
+          sendTo('*', card({ t: '__hostHere', hostAt: self._hostAt }));
           self.emit('net', true);
           if (self.game) self.game.resync(); else self._broadcast();
         } else if (!self._down) {
@@ -587,7 +646,7 @@
           if (self.closed || self._rtCh !== ch) return;
           if (otherHost()) { yieldTaken(); return; }
           self._claimed = true;
-          sendTo('*', { t: '__hostHere', hostAt: self._hostAt });
+          sendTo('*', card({ t: '__hostHere', hostAt: self._hostAt }));
           var done = function () {
             if (self.closed || self._rtCh !== ch) return;
             slog('room ready (rt): ' + self.code);
@@ -595,7 +654,7 @@
             self._broadcast();
           };
           try {
-            var tp = ch.track({ role: 'host', hostAt: self._hostAt, cid: self.cid });
+            var tp = ch.track(card({ role: 'host', hostAt: self._hostAt, cid: self.cid }));
             if (tp && tp.then) tp.then(done, done); else done();
           } catch (e) { done(); }
         }, settle);
@@ -604,7 +663,7 @@
         slog('room rt ' + status + (err ? ': ' + (err.message || err) : ''));
         self.emit('error', err || new Error(status));
       }
-    });
+    }
   };
 
   HostRoom.prototype._openPeer = function (attempt) {
@@ -645,7 +704,8 @@
         if (msg.t === 'hello') {
           if (self.game) { if (!m.pending && msg.seq !== self.game.st.seq) self.game.sendView(self._seatOf(m), conn); return; } // back before anybody noticed
           if (msg.again && m.asked) { if (!m.pending) self._broadcast(); return; }
-          m.asked = true;
+          m.asked = true; m.rk = seatKey(msg.rk);
+          if (msg.net !== NET) { self.reject(m.id, 'version'); return; }
           if (msg.watch && m.pending) { // came to watch (the eye), not to play
             var mi = self.members.indexOf(m); if (mi >= 0) self.members.splice(mi, 1);
             self._watchOffer(conn); return;
@@ -683,23 +743,25 @@
     conn.on('data', function (msg) {
       if (done || !msg || msg.t !== 'hello') return;
       done = true; clearTimeout(to);
+      if (msg.net !== NET) { conn.send({ t: 'rejected', why: 'version' }); setTimeout(function () { try { conn.close(); } catch (e) { /* ignore */ } }, 300); return; }
       if (self._resume(conn, msg)) return;
       if (msg.again && msg.seat >= 0) { self._watchOffer(conn, msg); return; } // a spectator coming back
       self._watchOffer(conn); conn.emit('data', msg);
     });
   };
+  function seatKey(k) { return typeof k === 'string' && /^[a-z0-9]{16,64}$/.test(k) ? k : null; }
   HostRoom.prototype._resume = function (conn, msg) {
-    var self = this, uid = typeof msg.uid === 'string' ? msg.uid : null;
-    // same account from a reloaded page, while the old connection is dead but not yet removed
-    if (uid) this.members.slice().forEach(function (m) {
-      if (m.local || m.uid !== uid || m.id === conn.peer) return;
+    var self = this, rk = seatKey(msg.rk);
+    // the same player from a reloaded page, while the old connection is dead but not yet removed
+    if (rk) this.members.slice().forEach(function (m) {
+      if (m.local || m.rk !== rk || m.id === conn.peer) return;
       var st = self._rtCh && self._rtCh.presenceState ? self._rtCh.presenceState() : null;
       if (Date.now() - m.seen > 6000 || (st && !st[m.id])) self._left(m);
     });
-    var g = this.gone.filter(function (x) { return x.id === conn.peer; })[0] || (uid && this.gone.filter(function (x) { return x.uid === uid; })[0]);
+    var g = this.gone.filter(function (x) { return x.id === conn.peer; })[0] || (rk && this.gone.filter(function (x) { return x.rk === rk; })[0]);
     if (!g || !this.game) return false;
     this.gone.splice(this.gone.indexOf(g), 1);
-    var m = { id: conn.peer, name: g.name, uid: g.uid, av: g.av, conn: conn, seen: Date.now(), pending: false, seat: g.seat, shown: true, asked: true };
+    var m = { id: conn.peer, rk: g.rk, name: g.name, uid: g.uid, av: g.av, conn: conn, seen: Date.now(), pending: false, seat: g.seat, shown: true, asked: true };
     this.members.push(m); this._wire(m);
     slog('player back: seat ' + g.seat);
     this.game.remoteBack(g.seat, conn);
@@ -742,7 +804,7 @@
     this.members.splice(i, 1);
     try { m.conn.close(); } catch (e) { /* ignore */ }
     if (this.game) {
-      if (seat >= 0 && !m.pending) this.gone.push({ id: m.id, uid: m.uid || null, seat: seat, name: m.name, av: m.av || '' });
+      if (seat >= 0 && !m.pending) this.gone.push({ id: m.id, rk: m.rk || null, uid: m.uid || null, seat: seat, name: m.name, av: m.av || '' });
       this.game.remoteLeft(seat); this._publish();
     } else this._broadcast();
   };
@@ -819,7 +881,7 @@
     var sb = getRtClient(); if (!sb) return;
     var self = this, me = this.members[0] || {};
     var meta = { code: this.code, variant: this.variant, mode: this.mode, n: this._acc().length, host: this.name, av: me.av || '', uid: me.uid || null,
-                 at: this._pubAt || (this._pubAt = Date.now()), rule: this.rule, target: this.target, playing: !!this.game };
+                 at: this._pubAt || (this._pubAt = Date.now()), rule: this.rule, target: this.target, playing: !!this.game, net: NET };
     this._pubMeta = meta; // also what a reconnection sends again
     if (this._pubCh) { if (this._pubReady) { try { this._pubCh.track(meta); } catch (e) { /* ignore */ } } return; }
     this._pubSb = sb;
@@ -951,6 +1013,18 @@
   };
 
   /* ---------------- GuestGame ---------------- */
+  // my secret for one room, kept on this device: after the page was closed or reloaded it gives me my seat back
+  function mySeatKey(code) {
+    try {
+      var o = JSON.parse(localStorage.getItem('chkobba.seat') || 'null');
+      if (o && o.code === code && /^[a-z0-9]{16,64}$/.test(o.key)) return o.key;
+    } catch (e) { /* ignore */ }
+    var k = '', u = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(u);
+    for (var i = 0; i < 16; i++) k += ('0' + u[i].toString(16)).slice(-2);
+    try { localStorage.setItem('chkobba.seat', JSON.stringify({ code: code, key: k })); } catch (e) { /* ignore */ }
+    return k;
+  }
   // opts.token: the invitation of a friend (lets me into a public room without waiting for the host's OK)
   function GuestGame(code, name, opts) {
     emitter(this);
@@ -959,6 +1033,7 @@
     this.wantWatch = !!(opts && opts.watch); // the eye: come in as a spectator
     this.code = code;
     this.name = name;
+    this.rk = mySeatKey(code);
     this.lastSeen = Date.now();
     var sb = getRtClient();
     if (sb) this._openRt(sb, code, name);
@@ -978,7 +1053,7 @@
   // who I am; again = after a cut: my seat, and the last picture I have
   GuestGame.prototype._hello = function (again) {
     if (!this.conn || !this.conn.open) return;
-    var m = { t: 'hello', name: this.name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: this.token || undefined, watch: this.wantWatch || undefined };
+    var m = { t: 'hello', name: this.name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: this.token || undefined, watch: this.wantWatch || undefined, rk: this.rk, net: NET };
     if (again) { m.again = 1; m.seq = this.viewSeq; if (this.specSeat >= 0) m.seat = this.specSeat; }
     this.conn.send(m);
   };
@@ -1012,7 +1087,7 @@
     else if (msg.t === 'watchList') this.emit('watchList', msg.players || [], msg.variant);
     else if (msg.t === 'spec') this.emit('spec', msg.n | 0);
     else if (msg.t === 'waitOk') this.emit('waitOk'); // public room: the host has to let me in
-    else if (msg.t === 'rejected') { this.closed = true; this.emit('error', msg.why === 'roomFull' || msg.why === 'roomStarted' ? msg.why : 'joinRejected'); }
+    else if (msg.t === 'rejected') { this.closed = true; this.emit('error', msg.why === 'roomFull' || msg.why === 'roomStarted' ? msg.why : msg.why === 'version' ? 'verDiff' : 'joinRejected'); }
   };
 
   GuestGame.prototype._openRt = function (sb, code, name) {
@@ -1024,24 +1099,34 @@
     var ch = this._rtCh = sb.channel(topic, {
       config: { broadcast: { self: false, ack: false }, presence: { key: this.cid } }
     });
-    var opened = false, hostCid = null;
+    var opened = false, hostCid = null, box = null, myPk = '';
+    var keys = newKeys();
 
     function sendRaw(toCid, data) {
       if (self.closed || self._rtCh !== ch) return;
       try { ch.send({ type: 'broadcast', event: 'msg', payload: { to: toCid, from: self.cid, d: data } }); } catch (e) { /* ignore */ }
     }
 
-    function connectTo(hcid) {
+    // h: { cid, pk, net } of the host
+    function connectTo(h) {
       if (opened || self.closed) return;
+      if (!h.pk || h.net !== NET) { // another version: its rules or its messages are different
+        self.closed = true; clearTimeout(self._connTo); clearInterval(self._joinRetry);
+        slog('room version ' + h.net + ', mine ' + NET);
+        self.emit('error', h.pk && h.net > NET ? 'verMe' : 'verHost'); return;
+      }
       opened = true;
-      hostCid = hcid;
+      hostCid = h.cid;
+      box = new Box(keys, h.pk, 'g', 'h', self.cid);
       clearTimeout(self._connTo);
       clearInterval(self._joinRetry);
       self.lastSeen = Date.now();
       self.conn = {
-        peer: hcid,
+        peer: hostCid,
         open: true,
-        send: function (m) { if (this.open) sendRaw(hostCid, m); },
+        send: function (m) { // private; a hello also carries my public key
+          if (this.open) box.seal(m, function (e) { if (m.t === 'hello') e.k = myPk; sendRaw(hostCid, e); });
+        },
         close: function () {
           if (!this.open) return;
           this.open = false;
@@ -1055,11 +1140,11 @@
 
     function findHostInPresence() {
       var st = ch.presenceState ? ch.presenceState() : {};
-      var keys = Object.keys(st);
-      for (var i = 0; i < keys.length; i++) {
-        var metas = st[keys[i]] || [];
+      var names = Object.keys(st);
+      for (var i = 0; i < names.length; i++) {
+        var metas = st[names[i]] || [];
         for (var j = 0; j < metas.length; j++) {
-          if (metas[j] && metas[j].role === 'host') return keys[i];
+          if (metas[j] && metas[j].role === 'host') return { cid: names[i], pk: metas[j].pk, net: metas[j].net };
         }
       }
       return null;
@@ -1083,7 +1168,7 @@
       if (!opened) {
         // only the host may connect me: its answer to my join, or its "I am the host" announcement. (Before this check
         // any first message — another guest's "__join" or a new host's "__probe" — made me connect to the wrong person.)
-        if (d.t === '__ack' || d.t === '__hostHere') connectTo(p.from);
+        if (d.t === '__ack' || d.t === '__hostHere') connectTo({ cid: p.from, pk: d.pk, net: d.net });
         return;
       }
       if (p.from !== hostCid) return; // connected: only the host talks to me (nobody else can fake views or close my room)
@@ -1091,14 +1176,14 @@
         if (!self.closed) { self.closed = true; self.emit('hostLeft'); }
         return;
       }
-      if (d.t === '__ack' || d.t === '__hostHere') return;
-      self._handleMsg(d);
+      if (d.t === 'ping' || d.t === 'who') self._handleMsg(d); // signals without cards
+      else if (d.t === 'e' && typeof d.c === 'string' && typeof d.iv === 'string') box.open(d, function (m) { if (!self.closed && self._rtCh === ch) self._handleMsg(m); });
     });
 
     ch.on('presence', { event: 'sync' }, function () {
       if (opened || self.closed) return;
       var h = findHostInPresence();
-      if (h) { sendRaw(h, { t: '__join' }); connectTo(h); }
+      if (h) connectTo(h);
     });
 
     ch.on('presence', { event: 'leave' }, function (ev) {
@@ -1108,18 +1193,19 @@
     });
 
     slog('joining room (rt): ' + code);
-    ch.subscribe(function (status, err) {
+    keys.then(function (k) { myPk = k.pk; if (!self.closed && self._rtCh === ch) ch.subscribe(onStatus); }, function (e) { slog('guest keys: ' + (e && e.message)); if (!self.closed) { self.closed = true; self.emit('error', 'netError'); } });
+    function onStatus(status, err) {
       if (self.closed || self._rtCh !== ch) return;
       if (status === 'SUBSCRIBED') {
         try { ch.track({ role: 'guest', cid: self.cid }); } catch (e) { /* ignore */ }
         if (opened) { self._hello(true); return; } // my connection is back
         var h = findHostInPresence();
-        if (h) { sendRaw(h, { t: '__join' }); connectTo(h); return; }
+        if (h) { connectTo(h); return; }
         sendRaw('*', { t: '__join' });
         self._joinRetry = setInterval(function () {
           if (opened || self.closed) { clearInterval(self._joinRetry); return; }
           var hh = findHostInPresence();
-          if (hh) { sendRaw(hh, { t: '__join' }); connectTo(hh); }
+          if (hh) connectTo(hh);
           else sendRaw('*', { t: '__join' });
         }, 1200);
       } else if (opened) { self._net(false); // a cut: the connection comes back by itself, the watchdog counts
@@ -1128,7 +1214,7 @@
         slog('guest rt ' + status + (err ? ': ' + (err.message || err) : ''));
         if (!self.closed) { self.closed = true; self.emit('error', 'netError'); }
       }
-    });
+    }
   };
 
   GuestGame.prototype._openPeer = function (code, name) {
@@ -1138,7 +1224,7 @@
       var conn = self.conn = self.peer.connect(PREFIX + code, { reliable: true });
       var opened = false;
       var to = setTimeout(function () { if (!opened) self.emit('error', 'roomNotFound'); }, 12000);
-      conn.on('open', function () { opened = true; clearTimeout(to); conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: self.token || undefined }); self.emit('connected'); });
+      conn.on('open', function () { opened = true; clearTimeout(to); self._hello(false); self.emit('connected'); });
       conn.on('data', function (msg) { self._handleMsg(msg); });
       conn.on('close', function () { if (!self.closed) self.emit('hostLeft'); self.closed = true; });
     });
