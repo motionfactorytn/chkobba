@@ -526,7 +526,7 @@
   }
 
   /* ---------- results ---------- */
-  var WIN_COINS = 10, paidSeq = -1;
+  var WIN_COINS = 10, paidSeq = -1, taskSeq = -1;
   function showResult(v) {
     var end = v.phase === 'matchEnd', my = v.mySeat, W = (v.winners || [])[0], res = v.results || [], won = end && W === my;
     var closer = res.findIndex(function (r) { return r.closer; });
@@ -546,6 +546,7 @@
       '<div class="rm-rhead"><span>' + t('rmColRound') + '</span><span>' + t('rmColTotal') + '</span></div><div class="rm-rlist">' + rows + '</div>' +
       '<div class="sheet-actions">' + (opts.canNext ? '<button class="btn green" id="rmNext">' + t(end ? 'playAgain' : 'rmNextRound') + '</button>' : '<div class="lobby-wait">' + t(end ? 'waitHost' : 'rmWaitNext') + '</div>') +
       '<button class="btn ghost" id="rmMenu">' + t('menu') + '</button></div>';
+    if (taskSeq !== v.seq) { taskSeq = v.seq; Social.Missions.track('rami'); } // daily task
     if (end) {
       Social.Stats.add('matches');
       if (won && paidSeq !== v.seq && !window.SPECTATING) {

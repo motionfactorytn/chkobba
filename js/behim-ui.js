@@ -514,7 +514,7 @@
   }
 
   /* ---------- result ---------- */
-  var SAFE_COINS = 5, paidSeq = -1;
+  var SAFE_COINS = 5, paidSeq = -1, taskSeq = -1;
   function showResult(v) {
     var me = v.mySeat, L = v.loser, safe = (v.winners || []).indexOf(me) >= 0;
     if (safe) Sfx.win();
@@ -533,6 +533,7 @@
       '<div class="sheet-actions">' + (opts.canNext ? '<button class="btn green" id="bhNext">' + t('playAgain') + '</button>' : '<div class="lobby-wait">' + t('waitHost') + '</div>') +
       '<button class="btn ghost" id="bhMenu">' + t('menu') + '</button></div>';
     Social.Stats.add('matches');
+    if (taskSeq !== v.seq) { taskSeq = v.seq; Social.Missions.track('behim'); } // daily task
     if (safe && paidSeq !== v.seq && !window.SPECTATING) {
       paidSeq = v.seq;
       Social.Stats.add('wins'); Social.Missions.track('win');

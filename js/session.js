@@ -315,6 +315,23 @@
     if (this.st.phase === 'play') this._push();
   };
 
+  // a player who was cut off is back in their seat: the computer gives it back
+  HostGame.prototype.remoteBack = function (seat, conn) {
+    var s = this.seats[seat], st = this.st;
+    if (!s || s.kind === 'local') return false;
+    s.kind = 'remote'; s.conn = conn; st.players[seat].kind = 'human';
+    this.broadcastToast('playerBack', { name: s.name });
+    if (st.phase === 'play' && st.turn === seat) { this._turnId = null; this._push(); } // their turn: a fresh clock
+    return true;
+  };
+  // the current picture again, without touching the clocks (r: a screen that already has it ignores it)
+  HostGame.prototype.sendView = function (seat, conn) { if (conn && conn.open) conn.send({ t: 'view', v: this._view(seat), r: 1 }); };
+  HostGame.prototype.resync = function () {
+    var self = this;
+    this.seats.forEach(function (s, i) { if (s.kind === 'remote') self.sendView(i, s.conn); });
+    this.spectators.forEach(function (sp) { if (sp.seat >= 0) self.sendView(sp.seat, sp.conn); });
+  };
+
   HostGame.prototype.broadcastToast = function (key, vars) {
     this.emit('toast', key, vars);
     this.seats.forEach(function (s) { if (s.kind === 'remote' && s.conn && s.conn.open) s.conn.send({ t: 'toast', key: key, vars: vars }); });
@@ -404,6 +421,7 @@
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
     this.spectators = []; // people watching the match (full room / match already started)
+    this.gone = []; // players cut off during the match: their seat waits for them (a computer plays meanwhile)
     this.fixedCode = fixedCode || null;
     this._conns = {};
     this._open(0);
@@ -497,6 +515,7 @@
         return;
       }
       if (!self._claimed) return;
+      if (self._conns[p.from]) self._conns[p.from].last = Date.now();
       if (d.t === '__bye') {
         if (self._conns[p.from]) self._conns[p.from].close(true);
         return;
@@ -513,11 +532,20 @@
         return;
       }
       if (self._conns[p.from]) self._conns[p.from].emit('data', d);
+      else if (d.t === 'pong' || d.t === 'sync' || d.t === 'move') sendTo(p.from, { t: 'who' }); // dropped here, but still there: say hello again
     });
+    // one ping for the whole room (every message is delivered to everybody anyway)
+    this._pingAll = function () { if (self._claimed) sendTo('*', { t: 'ping', q: self.game ? self.game.st.seq : -1 }); };
 
     ch.on('presence', { event: 'leave' }, function (ev) {
       if (self.closed || self._rtCh !== ch || !ev || !ev.key) return;
-      if (self._conns[ev.key]) self._conns[ev.key].close(true);
+      var c = self._conns[ev.key], at = Date.now();
+      if (!c) return;
+      // often only a short cut (phone changing network): wait a little before giving the seat to a computer
+      setTimeout(function () {
+        if (self.closed || self._conns[ev.key] !== c || (c.last || 0) > at || self._down) return;
+        c.close(true);
+      }, 8000);
     });
 
     function checkTie() {
@@ -534,6 +562,22 @@
     slog('opening room (rt): ' + this.code);
     ch.subscribe(function (status, err) {
       if (self.closed || self._rtCh !== ch) return;
+      if (self._claimed) { // the room is already running: a cut of my own connection, or its return
+        if (status === 'SUBSCRIBED') {
+          if (!self._down) return;
+          clearTimeout(self._downTo); self._down = 0; self._alive();
+          slog('room back (rt): ' + self.code);
+          try { ch.track({ role: 'host', hostAt: self._hostAt, cid: self.cid }); } catch (e) { /* ignore */ }
+          sendTo('*', { t: '__hostHere', hostAt: self._hostAt });
+          self.emit('net', true);
+          if (self.game) self.game.resync(); else self._broadcast();
+        } else if (!self._down) {
+          self._down = Date.now(); slog('room cut (rt): ' + status);
+          self.emit('net', false);
+          self._downTo = setTimeout(function () { if (!self.closed && self._down) self.emit('error', err || new Error(status)); }, 60000);
+        }
+        return;
+      }
       if (status === 'SUBSCRIBED') {
         if (otherHost()) { yieldTaken(); return; }
         // Fast broadcast probe: any active host replies immediately with __hostHere.
@@ -583,13 +627,25 @@
     var self = this;
     conn.on('open', function () {
       var cap = self.variant !== 'classic' ? self.mode : (self.mode === 4 ? 4 : 2);
-      if (self.game || self._acc().length >= cap) { self._watchOffer(conn); return; } // full: they may watch instead
+      if (self.game) { self._late(conn); return; }                       // running: a player coming back, or somebody to watch
+      if (self._acc().length >= cap) { self._watchOffer(conn); return; } // full: they may watch instead
       var m = { id: conn.peer, name: '…', conn: conn, seen: Date.now(), pending: self.isPublic };
       self.members.push(m);
+      self._wire(m);
+      self._broadcast();
+    });
+  };
+  // everything a player of the room sends
+  HostRoom.prototype._wire = function (m) {
+    var self = this, conn = m.conn;
+    (function () {
       conn.on('data', function (msg) {
         m.seen = Date.now();
         if (!msg || typeof msg !== 'object') return;
         if (msg.t === 'hello') {
+          if (self.game) { if (!m.pending && msg.seq !== self.game.st.seq) self.game.sendView(self._seatOf(m), conn); return; } // back before anybody noticed
+          if (msg.again && m.asked) { if (!m.pending) self._broadcast(); return; }
+          m.asked = true;
           if (msg.watch && m.pending) { // came to watch (the eye), not to play
             var mi = self.members.indexOf(m); if (mi >= 0) self.members.splice(mi, 1);
             self._watchOffer(conn); return;
@@ -605,25 +661,78 @@
           self._joined(m);
         }
         else if (msg.t === 'pong') { /* heartbeat */ }
-        else if (self.game && !m.pending) self.game.onRemote(self._seatOf(m), msg);
+        else if (msg.t === 'sync') { if (self.game && !m.pending) self.game.sendView(self._seatOf(m), conn); }
+        else if (self.game && !m.pending) {
+          if (msg.t === 'move' && msg.i > 0) { // numbered move: confirm it, and play it only once even when it arrives twice
+            conn.send({ t: 'mk', i: msg.i });
+            if (msg.i <= (m.lastMove || 0)) return;
+            m.lastMove = msg.i;
+          }
+          self.game.onRemote(self._seatOf(m), msg);
+        }
       });
       conn.on('close', function () { self._left(m); });
       conn.on('error', function () { self._left(m); });
-      self._broadcast();
+    })();
+  };
+
+  // somebody arrives while the match is running: a player who was cut off gets their seat back, the others may watch
+  HostRoom.prototype._late = function (conn) {
+    var self = this, done = false;
+    var to = setTimeout(function () { if (!done) { done = true; self._watchOffer(conn); } }, 2500);
+    conn.on('data', function (msg) {
+      if (done || !msg || msg.t !== 'hello') return;
+      done = true; clearTimeout(to);
+      if (self._resume(conn, msg)) return;
+      if (msg.again && msg.seat >= 0) { self._watchOffer(conn, msg); return; } // a spectator coming back
+      self._watchOffer(conn); conn.emit('data', msg);
     });
+  };
+  HostRoom.prototype._resume = function (conn, msg) {
+    var self = this, uid = typeof msg.uid === 'string' ? msg.uid : null;
+    // same account from a reloaded page, while the old connection is dead but not yet removed
+    if (uid) this.members.slice().forEach(function (m) {
+      if (m.local || m.uid !== uid || m.id === conn.peer) return;
+      var st = self._rtCh && self._rtCh.presenceState ? self._rtCh.presenceState() : null;
+      if (Date.now() - m.seen > 6000 || (st && !st[m.id])) self._left(m);
+    });
+    var g = this.gone.filter(function (x) { return x.id === conn.peer; })[0] || (uid && this.gone.filter(function (x) { return x.uid === uid; })[0]);
+    if (!g || !this.game) return false;
+    this.gone.splice(this.gone.indexOf(g), 1);
+    var m = { id: conn.peer, name: g.name, uid: g.uid, av: g.av, conn: conn, seen: Date.now(), pending: false, seat: g.seat, shown: true, asked: true };
+    this.members.push(m); this._wire(m);
+    slog('player back: seat ' + g.seat);
+    this.game.remoteBack(g.seat, conn);
+    // a new page would count the coins of a finished match again: it waits for the next one
+    if (!msg.again && this.game.st.phase === 'matchEnd') conn.send({ t: 'watchWait' });
+    else this.game.sendView(g.seat, conn);
+    conn.send({ t: 'spec', n: this.spectators.length });
+    this._publish();
+    return true;
+  };
+  // my own connection or my phone was asleep: nobody else is to blame for the silence
+  HostRoom.prototype._alive = function () {
+    var now = Date.now();
+    this.members.forEach(function (m) { m.seen = now; });
+    this.spectators.forEach(function (sp) { sp.seen = now; });
   };
 
   HostRoom.prototype._heartbeat = function () {
     var self = this, now = Date.now();
+    if (this._beat && now - this._beat > 10000) this._alive();
+    this._beat = now;
+    if (this._down) return;
+    var limit = this.game ? 15000 : 60000; // in the lobby people leave the game to send the code: more patience
     this.members.forEach(function (m) {
       if (m.local) return;
-      if (now - m.seen > 15000) self._left(m);
-      else if (m.conn && m.conn.open) m.conn.send({ t: 'ping' });
+      if (now - m.seen > limit) self._left(m);
+      else if (!self._pingAll && m.conn && m.conn.open) m.conn.send({ t: 'ping' });
     });
     this.spectators.slice().forEach(function (sp) {
-      if (now - sp.seen > 15000) { try { sp.conn.close(); } catch (e) { /* ignore */ } self._specGone(sp); }
-      else if (sp.conn && sp.conn.open) sp.conn.send({ t: 'ping' });
+      if (now - sp.seen > limit) { try { sp.conn.close(); } catch (e) { /* ignore */ } self._specGone(sp); }
+      else if (!self._pingAll && sp.conn && sp.conn.open) sp.conn.send({ t: 'ping' });
     });
+    if (this._pingAll && this.members.length + this.spectators.length > 1) this._pingAll();
   };
 
   HostRoom.prototype._left = function (m) {
@@ -632,8 +741,10 @@
     var seat = this._seatOf(m);
     this.members.splice(i, 1);
     try { m.conn.close(); } catch (e) { /* ignore */ }
-    if (this.game) this.game.remoteLeft(seat);
-    else this._broadcast();
+    if (this.game) {
+      if (seat >= 0 && !m.pending) this.gone.push({ id: m.id, uid: m.uid || null, seat: seat, name: m.name, av: m.av || '' });
+      this.game.remoteLeft(seat); this._publish();
+    } else this._broadcast();
   };
 
   HostRoom.prototype._seatOrder = function () {
@@ -765,7 +876,7 @@
     var specs = this.spectators;
     this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
       engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : this.variant === 'behim' ? window.Behim : this.variant === 'rami' ? window.Rami : undefined });
-    this.game.spectators = specs;
+    this.game.spectators = specs; this.gone = [];
     var self = this;
     specs.forEach(function (sp) { self._specList(sp); }); // those waiting can now pick a player
     setTimeout(function () { if (self.game) self.game.specCount(); }, 1500);
@@ -776,9 +887,9 @@
   /* ---------- spectators ----------
      Somebody who arrives when the room is full (or the match already started) is offered to watch. A spectator picks a
      real player and sees the match through their eyes; they can't play, but they can send gifts to anybody. */
-  HostRoom.prototype._watchOffer = function (conn) {
+  HostRoom.prototype._watchOffer = function (conn, back) { // back: the hello of a spectator who was cut off
     var self = this, sp = { conn: conn, name: '…', av: '', seat: -1, seen: Date.now(), watching: false };
-    conn.send({ t: 'full', watch: true });
+    if (!back) conn.send({ t: 'full', watch: true });
     var to = setTimeout(function () { if (!sp.watching) { try { conn.close(); } catch (e) { /* ignore */ } } }, 90000);
     // keep the line alive while they decide (their screen drops a host that stays silent for 15 s)
     var pi = setInterval(function () { if (sp.watching || !conn.open) { clearInterval(pi); return; } conn.send({ t: 'ping' }); }, 4000);
@@ -798,8 +909,14 @@
           conn.send({ t: 'view', v: self.game._view(seat) });
           conn.send({ t: 'spec', n: self.spectators.length }); // their own eye count (their screen opens with this view)
         }
-      } else if (msg.t === 'gift' && sp.watching && self.game) self.game.gift(-1, +msg.to, msg.g);
+      } else if (msg.t === 'sync' && sp.watching && self.game && sp.seat >= 0) self.game.sendView(sp.seat, conn);
+      else if (msg.t === 'gift' && sp.watching && self.game) self.game.gift(-1, +msg.to, msg.g);
     });
+    if (back) {
+      sp.name = String(back.name || 'Player').slice(0, 16); sp.av = safeAvatar(back.av); sp.watching = true; clearTimeout(to);
+      sp.seat = back.seat < this.game.seats.length ? Math.floor(+back.seat) : 0;
+      this.spectators.push(sp); this.game.sendView(sp.seat, conn); this.game.specCount();
+    }
     conn.on('close', function () { self._specGone(sp); });
     conn.on('error', function () { self._specGone(sp); });
   };
@@ -820,7 +937,7 @@
     this.closed = true;
     if (this._pubCh) { var pc = this._pubCh, ps = this._pubSb; this._pubCh = null; try { ps.removeChannel(pc); } catch (e) { /* ignore */ } }
     clearInterval(this.ping);
-    clearTimeout(this._claimTo);
+    clearTimeout(this._claimTo); clearTimeout(this._downTo);
     if (this.game) this.game.destroy();
     if (this._rtCh) {
       var ch = this._rtCh, sb = this._rtSb;
@@ -846,18 +963,45 @@
     var sb = getRtClient();
     if (sb) this._openRt(sb, code, name);
     else this._openPeer(code, name);
+    this.viewSeq = -1; this.specSeat = -1; this._beat = Date.now();
+    // the host is silent: ask again for a while (the match goes on without me and my seat waits), then give up
     this.watch = setInterval(function () {
-      if (!self.closed && self.conn && self.conn.open && Date.now() - self.lastSeen > 15000) { self.closed = true; self.emit('hostLeft'); }
+      var now = Date.now(), slept = now - self._beat > 9000; self._beat = now;
+      if (self.closed || !self.conn || !self.conn.open) return;
+      if (slept) { self.lastSeen = now; self._hello(true); return; } // the phone was asleep: that silence was mine
+      var quiet = now - self.lastSeen;
+      if (quiet > (self._rtCh ? 45000 : 15000)) { self.closed = true; self.emit('hostLeft'); }
+      else if (quiet > 9000 && self._rtCh) { self._net(false); self._hello(true); }
     }, 3000);
   }
 
+  // who I am; again = after a cut: my seat, and the last picture I have
+  GuestGame.prototype._hello = function (again) {
+    if (!this.conn || !this.conn.open) return;
+    var m = { t: 'hello', name: this.name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: this.token || undefined, watch: this.wantWatch || undefined };
+    if (again) { m.again = 1; m.seq = this.viewSeq; if (this.specSeat >= 0) m.seat = this.specSeat; }
+    this.conn.send(m);
+  };
+  GuestGame.prototype._net = function (ok) { if (this._cut === !ok) return; this._cut = !ok; this.emit('net', ok); };
   GuestGame.prototype._handleMsg = function (msg) {
-    this.lastSeen = Date.now();
+    var now = Date.now();
+    this.lastSeen = now;
+    if (this._cut) this._net(true);
     if (!msg || typeof msg !== 'object') return;
-    if (msg.t === 'ping') { if (this.conn && this.conn.open) this.conn.send({ t: 'pong' }); }
+    if (msg.t === 'ping') {
+      if (!this.conn || !this.conn.open) return;
+      // the host is ahead of my picture for two pings in a row: one was lost, ask for it
+      if (this.viewSeq >= 0 && msg.q > this.viewSeq) { if (this._behind) this.conn.send({ t: 'sync' }); this._behind = !this._behind; } else this._behind = false;
+      if (now - (this._sent || 0) > 5500) { this._sent = now; this.conn.send({ t: 'pong' }); }
+    }
+    else if (msg.t === 'who') this._hello(true);
+    else if (msg.t === 'mk') { if (this._mv && msg.i >= this._mv.i) this._mv = null; }
     else if (msg.t === 'lobby') this.emit('lobby', msg);
     else if (msg.t === 'joined') this.emit('joined', { name: String(msg.name || 'Player').slice(0, 16), av: safeAvatar(msg.av) });
-    else if (msg.t === 'view') this.emit('view', msg.v);
+    else if (msg.t === 'view') {
+      if (!msg.v || (msg.r && msg.v.seq === this.viewSeq)) return; // sent again, and I already have it
+      this.viewSeq = msg.v.seq; this.emit('view', msg.v);
+    }
     else if (msg.t === 'emoji') this.emit('emoji', msg.seat, msg.e);
     else if (msg.t === 'gift') this.emit('gift', msg.from, msg.to, msg.g);
     else if (msg.t === 'music') this.emit('music', msg.seat, msg.id);
@@ -905,7 +1049,7 @@
         }
       };
       slog('guest connected (rt): ' + code);
-      self.conn.send({ t: 'hello', name: name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: self.token || undefined, watch: self.wantWatch || undefined });
+      self._hello(false);
       self.emit('connected');
     }
 
@@ -959,8 +1103,8 @@
 
     ch.on('presence', { event: 'leave' }, function (ev) {
       if (self.closed || !hostCid || !ev || ev.key !== hostCid) return;
-      self.closed = true;
-      self.emit('hostLeft');
+      // maybe only a cut: the watchdog waits for the host (one who really leaves says so with __hostClose)
+      self.lastSeen = Math.min(self.lastSeen, Date.now() - 9000);
     });
 
     slog('joining room (rt): ' + code);
@@ -968,6 +1112,7 @@
       if (self.closed || self._rtCh !== ch) return;
       if (status === 'SUBSCRIBED') {
         try { ch.track({ role: 'guest', cid: self.cid }); } catch (e) { /* ignore */ }
+        if (opened) { self._hello(true); return; } // my connection is back
         var h = findHostInPresence();
         if (h) { sendRaw(h, { t: '__join' }); connectTo(h); return; }
         sendRaw('*', { t: '__join' });
@@ -977,6 +1122,7 @@
           if (hh) { sendRaw(hh, { t: '__join' }); connectTo(hh); }
           else sendRaw('*', { t: '__join' });
         }, 1200);
+      } else if (opened) { self._net(false); // a cut: the connection comes back by itself, the watchdog counts
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         clearTimeout(self._connTo); clearInterval(self._joinRetry);
         slog('guest rt ' + status + (err ? ': ' + (err.message || err) : ''));
@@ -1002,11 +1148,21 @@
       self.emit('error', err && err.type === 'peer-unavailable' ? 'roomNotFound' : 'netError');
     });
   };
-  GuestGame.prototype.localPlay = function (mv) { if (this.conn && this.conn.open) this.conn.send({ t: 'move', mv: mv }); };
+  // a move is numbered and sent again when the host does not confirm it (the host never plays the same number twice)
+  GuestGame.prototype.localPlay = function (mv) {
+    if (!this.conn || !this.conn.open) return;
+    var self = this, p = this._mv = { i: this._mvN = (this._mvN || 0) + 1, seq: this.viewSeq }, tries = 0;
+    (function go() {
+      if (self.closed || self._mv !== p || self.viewSeq !== p.seq || !self.conn || !self.conn.open) return;
+      self._sent = Date.now();
+      self.conn.send({ t: 'move', mv: mv, i: p.i });
+      if (++tries < 4) setTimeout(go, 2000);
+    })();
+  };
   // spectators: start watching, then follow one player (seat)
   // (not called 'watch': that name is already the connection watchdog timer of every GuestGame)
   GuestGame.prototype.watchMatch = function () { if (this.conn && this.conn.open) this.conn.send({ t: 'watch' }); };
-  GuestGame.prototype.spectate = function (seat) { if (this.conn && this.conn.open) this.conn.send({ t: 'specSeat', seat: seat }); };
+  GuestGame.prototype.spectate = function (seat) { this.specSeat = seat; this.viewSeq = -1; if (this.conn && this.conn.open) this.conn.send({ t: 'specSeat', seat: seat }); };
   GuestGame.prototype.localLiar = function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'liar', seq: seen }); };
   GuestGame.prototype.localTarbeg =function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
   GuestGame.prototype.localEmoji =function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };
@@ -1015,11 +1171,11 @@
   GuestGame.prototype.localMusic = function (id) { if (this.conn && this.conn.open) this.conn.send({ t: 'music', id: id }); };
   GuestGame.prototype.next = function () { /* host drives round flow */ };
   GuestGame.prototype.close = function () {
+    try { if (this.conn) this.conn.close(); } catch (e) { /* ignore */ } // says goodbye: must go out before 'closed' stops all sending
     this.closed = true;
     clearInterval(this.watch);
     clearTimeout(this._connTo);
     clearInterval(this._joinRetry);
-    try { if (this.conn) this.conn.close(); } catch (e) { /* ignore */ }
     if (this._rtCh) {
       var ch = this._rtCh, sb = this._rtSb;
       this._rtCh = null;

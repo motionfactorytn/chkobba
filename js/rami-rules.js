@@ -115,16 +115,17 @@
 
   /* Add cards to a combination on the table → { meld, back } (back = jokers that return to the hand), or null.
      - run: a real card takes the place of the joker that stands for it, or the cards make the run longer;
-     - group: a real card of a missing suit takes the place of a joker, which comes back; without a joker it makes the group longer. */
+     - group: the joker comes back when the real cards complete the four suits: one card on 5 5 5 J, BOTH missing cards
+       together on 5 5 J. One card alone on 5 5 J is only added next to the joker, which stays. */
   function extend(m, ids, end) {
     if (!ids.length) return null;
     var s = split(ids), nm;
     if (m.kind === 'set') {
       var old = split(m.cards), nat = old.nat.concat(s.nat);
       if (!s.jok.length && old.jok.length) {
-        var n = Math.min(old.jok.length, s.nat.length);
-        nm = makeSet(nat, old.jok.slice(n));
-        return nm ? { meld: nm, back: old.jok.slice(0, n) } : null;
+        var full = nat.length === 4; // every suit is there: nothing left for a joker to stand for
+        nm = makeSet(nat, full ? [] : old.jok);
+        return nm ? { meld: nm, back: full ? old.jok.slice() : [] } : null;
       }
       nm = makeSet(nat, old.jok.concat(s.jok));
       return nm ? { meld: nm, back: [] } : null;

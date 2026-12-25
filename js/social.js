@@ -103,11 +103,13 @@
     });
   }
 
-  // daily tasks across the three games (asked by the game owner): 2 coins each
+  // daily tasks across the five games (asked by the game owner): 2 coins each
   var MISSIONS = [
     { id: 'rounds', goal: 3, reward: 2 },  // Chkobba: play 3 rounds
     { id: 'm50', goal: 2, reward: 2 },     // Chkobba -50: play 2 rounds
     { id: 'liar', goal: 1, reward: 2 },    // Cheat: catch a liar
+    { id: 'behim', goal: 1, reward: 2 },   // Behim: finish a match
+    { id: 'rami', goal: 1, reward: 2 },    // Rami: play a round to the end
     { id: 'win', goal: 1, reward: 2 }      // win a match in any of the games
   ];
   var ms = loadJSON('chkobba.missions', null);

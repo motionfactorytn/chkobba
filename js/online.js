@@ -163,6 +163,12 @@
   function stopRooms() { var sb = rt(); if (pubCh && sb) { try { sb.removeChannel(pubCh); } catch (e) { /* ignore */ } } pubCh = null; rooms = []; roomsReady = false; liveDot(); }
   function onMenu() { return ['menu', 'modes'].some(function (id) { var e = $(id); return e && e.classList.contains('active'); }); }
   function watchMenu() { if (onMenu()) listenRooms(); else if (pubCh) { sheet = null; stopRooms(); } }
+  // the phone put the app to sleep: its connection may be dead, so ask for the list again on return
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (pubCh && hiddenAt && Date.now() - hiddenAt > 5000) { stopRooms(); setTimeout(watchMenu, 400); }
+  });
   function liveDot() { var d = $('liveDot'); if (d) d.classList.toggle('show', visibleRooms(rooms).length > 0); }
   function openCount() { return roomsReady ? rooms.filter(function (r) { return !r.playing; }).length : -1; }
   function maxOf(r) { return r.variant === 'cheat' ? 4 : r.mode; }
@@ -179,7 +185,7 @@
   }
 
   function visibleRooms(src) {
-    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && (r.variant !== 'rami' || ramiOn()) && !(r.uid && blocked[r.uid]) && (!me || r.uid !== me.uid); })
+    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && (r.variant !== 'rami' || ramiOn()) && !(r.uid && blocked[r.uid]); }) // my own account's room is shown too: the same person can be in Discord and on the phone
       .sort(function (a, b) { return (canJoin(b) ? 1 : 0) - (canJoin(a) ? 1 : 0) || (b.at || 0) - (a.at || 0); }); // rooms to join first, then matches to watch
   }
 
@@ -210,7 +216,7 @@
     body.innerHTML = list.length ? '<div class="ol-rooms">' + list.map(function (r) {
       var max = maxOf(r), join = canJoin(r);
       return '<div class="ol-room ol-v-' + r.variant + '"><img class="ol-gimg" alt="" src="assets/ui/' + GAME_IMG[r.variant] + '.png">' +
-        '<div class="ol-rinfo"><b>' + t(GAMES[r.variant]) + '</b><span>' + avatar(r.host, r.av, 'sm') + esc(r.host) + '</span>' + (r.playing ? '<em class="ol-now"><i></i>' + t('olPlaying') + '</em>' : '') + '</div>' +
+        '<div class="ol-rinfo"><b>' + t(GAMES[r.variant]) + '</b><span>' + avatar(r.host, r.av, 'sm') + esc(r.host) + (me && r.uid === me.uid ? ' · ' + t('olMyAccount') : '') + '</span>' + (r.playing ? '<em class="ol-now"><i></i>' + t('olPlaying') + '</em>' : '') + '</div>' +
         '<span class="ol-rn" dir="ltr">👤 ' + (r.n | 0) + '/' + max + '</span>' +
         (join ? '<button type="button" class="btn green ol-join" data-code="' + esc(r.code) + '">' + t('olJoin') + '</button>'
           : '<button type="button" class="btn ol-join ol-eye" data-watch="1" data-code="' + esc(r.code) + '" title="' + esc(t('spectate')) + '" aria-label="' + esc(t('spectate')) + '">👁</button>') + '</div>';

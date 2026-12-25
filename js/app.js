@@ -399,6 +399,7 @@
   function cleanup() {
     reqCards.forEach(function (c) { c.close(); }); reqCards = [];
     stopAuto();
+    var nb = $('netBar'); if (nb) nb.remove();
     GameUI.detach();
     M50UI.detach();
     CheatUI.detach();
@@ -441,6 +442,18 @@
     setTimeout(function () { d.classList.add('out'); }, 2400);
     setTimeout(function () { d.remove(); }, 2800);
   }
+
+  // "connection lost, trying again" strip, while a room waits for the network
+  function netBar(ok) {
+    var b = $('netBar');
+    if (ok) { if (b) { b.remove(); toast(t('netBack')); } return; }
+    if (b) return;
+    b = document.createElement('div'); b.id = 'netBar'; b.className = 'net-bar';
+    b.innerHTML = '<i class="spinner"></i><span>' + t('netTrying') + '</span>';
+    document.body.appendChild(b);
+  }
+  // closing the page: tell the others at once instead of leaving them waiting
+  window.addEventListener('pagehide', function (e) { if (!e.persisted) { if (room) room.close(); if (guest) guest.close(); } });
 
   function toMenu() { cleanup(); if (Modal.isOpen()) Modal.close(); show('menu'); refreshMenu(); }
 
@@ -871,6 +884,7 @@
     r.on('ready', function (code) { if (fixedCode) enterLobby(); $('lobbyCode').textContent = code.split('-')[0]; });
     r.on('lobby', function (st) { renderLobby(st); autoStart(st); });
     r.on('joined', joinShow);
+    r.on('net', function (ok) { if (room === r) netBar(ok); });
     r.on('error', function (err) { if (window.chkLog) window.chkLog('createRoom err: ' + (err && (err.message || err.type) || err)); toast(t('netError')); toMenu(); });
   }
 
@@ -907,6 +921,7 @@
     }
     if (eye) { show('menu'); waitSheet('specWaiting'); }
     g.on('joined', function (p) { if (guest === g) joinShow(p); });
+    g.on('net', function (ok) { if (guest === g) netBar(ok); });
     g.on('canWatch', function () {
       if (guest !== g) return;
       show('menu');

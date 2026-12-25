@@ -244,6 +244,20 @@
     }
     return best;
   }
+  // the two missing cards of a group with a joker (5 5 J), both in this hand: { m, ids }
+  function jokerPair(st, hand) {
+    for (var i = 0; i < st.melds.length; i++) {
+      var m = st.melds[i];
+      if (m.kind !== 'set' || !m.cards.some(R.isJoker)) continue;
+      var suits = {}, ids = [];
+      m.cards.forEach(function (id) { if (!R.isJoker(id)) suits[R.suitOf(id)] = 1; });
+      hand.forEach(function (id) { if (!R.isJoker(id) && R.rankOf(id) === m.rank && !suits[R.suitOf(id)]) { suits[R.suitOf(id)] = 1; ids.push(id); } });
+      if (ids.length < 2) continue;
+      var x = R.extend(m, ids);
+      if (x && x.back.length) return { m: i, ids: ids };
+    }
+    return null;
+  }
   // how much a card may still help to build something (same value in other suits, neighbours of its suit)
   function links(hand, id) {
     var s = R.suitOf(id), r = R.rankOf(id), n = 0;
@@ -299,6 +313,8 @@
     }
     sol = solve(p.hand);
     if (sol) return { type: 'meld', ids: sol.melds[0] };
+    var pr = jokerPair(st, p.hand);
+    if (pr) return { type: 'add', m: pr.m, ids: pr.ids };
     var nat = p.hand.filter(function (id) { return !R.isJoker(id); }), jok = p.hand.filter(R.isJoker);
     for (i = 0; i < nat.length; i++) if ((x = fits(st, nat[i]))) return { type: 'add', m: x.m, ids: [nat[i]] };
     // a joker goes to the table when it helps to finish, or when somebody else is about to
