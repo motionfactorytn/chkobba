@@ -390,13 +390,13 @@
       else if (e.type === 'blSecond') { banner(t('blSecond')); await wait(450); }
       else if (e.type === 'blRedeal') { banner(t('blRedeal')); await wait(900); }
       else if (e.type === 'blTake') {
-        shout(e.seat, t('blTakes') + ' ' + { h: '♥', d: '♦', c: '♣', s: '♠' }[e.suit] + '\uFE0E', true); Sfx.haya();
+        shout(e.seat, t('blTakes') + ' ' + { h: '♥', d: '♦', c: '♣', s: '♠' }[e.suit] + '\uFE0E', true); Sfx.pop();
         var up = $('blUp'), to = seatRect(e.seat);
         if (up && to) { var gh = ghost(Cards.rami(e.up), rectOf(up), 70); up.style.visibility = 'hidden'; await wait(450); await glide(gh, to, 420, 0); gh.remove(); }
       }
       else if (e.type === 'blPlay') await playFlight(e);
-      else if (e.type === 'blAnn') { shout(e.seat, kindsText(e.kinds) + '!', true); Sfx.haya(); await wait(600); }
-      else if (e.type === 'blBelote') { shout(e.seat, t(e.re ? 'blRebelote' : 'blName') + '!', true); Sfx.haya(); await wait(600); }
+      else if (e.type === 'blAnn') { shout(e.seat, kindsText(e.kinds) + '!', true); Sfx.bought(); await wait(600); }
+      else if (e.type === 'blBelote') { shout(e.seat, t(e.re ? 'blRebelote' : 'blName') + '!', true); Sfx.bought(); await wait(600); }
       else if (e.type === 'blTrick') await trickFlight(e);
       else if (e.type === 'blAnnWin') await showAnn(e);
       else if (e.type === 'blDeal' && e.more) await dealAnim(e);
