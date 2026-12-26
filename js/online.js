@@ -10,8 +10,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var GAMES = { classic: 'gChkobba', m50: 'm5Name', cheat: 'cxName', behim: 'bhName', rami: 'rmName' };
-  var GAME_IMG = { classic: 'tile-chkobba', m50: 'tile-m50', cheat: 'tile-cheat', behim: 'tile-behim', rami: 'tile-rami' };
+  var GAMES = { classic: 'gChkobba', m50: 'm5Name', cheat: 'cxName', behim: 'bhName', rami: 'rmName', ouna: 'unName' };
+  var GAME_IMG = { classic: 'tile-chkobba', m50: 'tile-m50', cheat: 'tile-cheat', behim: 'tile-behim', rami: 'tile-rami', ouna: 'tile-ouna' };
 
   var me = null;                    // { uid, name, av } when signed in
   var friends = [], blocked = {}, myCode = '', onlineUids = {}, invites = [], rooms = [];
@@ -28,6 +28,7 @@
     return '<span class="ol-av ' + (cls || '') + '">' + esc((name || '?').trim().charAt(0).toUpperCase() || '?') + '</span>';
   }
   function ramiOn() { return !!(window.App && App.ramiOn); }
+  function ounaOn() { return !!(window.App && App.ounaOn); }
   function behimOn() { return !!(window.App && App.behimOn); }
 
   /* ---------- connection (signed-in players only) ---------- */
@@ -186,7 +187,7 @@
   }
 
   function visibleRooms(src) {
-    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && (r.variant !== 'rami' || ramiOn()) && !(r.uid && blocked[r.uid]); }) // my own account's room is shown too: the same person can be in Discord and on the phone
+    return src.filter(function (r) { return GAMES[r.variant] && (r.variant !== 'behim' || behimOn()) && (r.variant !== 'rami' || ramiOn()) && (r.variant !== 'ouna' || ounaOn()) && !(r.uid && blocked[r.uid]); }) // my own account's room is shown too: the same person can be in Discord and on the phone
       .sort(function (a, b) { return (canJoin(b) ? 1 : 0) - (canJoin(a) ? 1 : 0) || (b.at || 0) - (a.at || 0); }); // rooms to join first, then matches to watch
   }
 
@@ -236,10 +237,10 @@
   function createSheet() {
     if (!signedIn()) { tab = 'rooms'; needLogin(sheet.querySelector('#olFoot'), sheet.querySelector('#olBody')); return; }
     if (Cloud.warm) Cloud.warm('notify-room'); // wake the notification sender up now, so it is quick when the room opens
-    var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim'] : []).concat(ramiOn() ? ['rami'] : []), g = games[0], n = 2;
-    function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : [2, 4]; }
+    var games = ['classic', 'm50', 'cheat'].concat(behimOn() ? ['behim'] : []).concat(ramiOn() ? ['rami'] : []).concat(ounaOn() ? ['ouna'] : []), g = games[0], n = 2;
+    function players(v) { return v === 'cheat' ? [4] : v === 'behim' ? [3, 4, 5] : v === 'ouna' ? [3, 4, 5, 6] : [2, 4]; }
     function draw() {
-      var ps = players(g); if (ps.indexOf(n) < 0) n = ps[ps.length > 1 ? (g === 'behim' ? 1 : 0) : 0];
+      var ps = players(g); if (ps.indexOf(n) < 0) n = ps[ps.length > 1 ? (g === 'behim' || g === 'ouna' ? 1 : 0) : 0];
       Modal.open('<h2>＋ ' + t('olCreate') + '</h2>' +
         '<div class="ol-games">' + games.map(function (v) { return '<button type="button" class="ol-gbtn ol-v-' + v + (v === g ? ' on' : '') + '" data-g="' + v + '"><img alt="" src="assets/ui/' + GAME_IMG[v] + '.png"><span>' + t(GAMES[v]) + '</span></button>'; }).join('') + '</div>' +
         '<div class="field"><label>' + t('m5Players') + '</label><div class="seg">' + ps.map(function (x) { return '<button type="button" data-n="' + x + '"' + (x === n ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div>' +

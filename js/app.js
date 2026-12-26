@@ -342,7 +342,7 @@
   /* ---------- mode select ---------- */
   var chosenMode = 'classic';
   function updateModeDesc() {
-    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : chosenMode === 'behim' ? t('bhDesc') : chosenMode === 'rami' ? t('rmDesc') : t('md_' + chosenMode);
+    var d = $('modeDesc'); if (d) d.textContent = chosenMode === 'm50' ? t('m5Desc') : chosenMode === 'cheat' ? t('cxDesc') : chosenMode === 'behim' ? t('bhDesc') : chosenMode === 'rami' ? t('rmDesc') : chosenMode === 'ouna' ? t('unDesc') : t('md_' + chosenMode);
     var ok = $('modeOk'); if (ok) ok.disabled = chosenMode === 'online';
   }
   function selectMode(m) {
@@ -358,9 +358,10 @@
     else if (chosenMode === 'cheat') openCheat();
     else if (chosenMode === 'behim') openBehim();
     else if (chosenMode === 'rami') openRami();
+    else if (chosenMode === 'ouna') openOuna();
   }
 
-  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); BehimUI.relabel(); RamiUI.relabel(); }
+  function setLang(l) { S.lang = l; save(); I18n.set(l); refreshMenu(); GameUI.relabel(); M50UI.relabel(); CheatUI.relabel(); BehimUI.relabel(); RamiUI.relabel(); OunaUI.relabel(); }
   function setSound(on) { S.sound = on; save(); Sfx.setEnabled(on); Social.Jukebox.setMuted(!on); refreshMenu(); }
 
   // How to play: one tab per game (with its card picture), each game explained on its own, and the credits footer
@@ -372,6 +373,11 @@
   var BEHIM_ON = true, RAMI_ON = true; // both games are shown everywhere (site, itch.io, Discord, app); false hides one
   if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' });
   if (RAMI_ON) RULE_TABS.push({ id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName', html: 'rmRulesHtml' });
+  /* OUNA is being tried out: Discord and the owner's own computer only (the Android app also runs on "localhost", so it is
+     left out by name). To show it everywhere: OUNA_ALL = true. */
+  var OUNA_ALL = false;
+  var OUNA_ON = OUNA_ALL || !!window.IN_DISCORD || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()));
+  if (OUNA_ON) RULE_TABS.push({ id: 'ouna', img: 'assets/ui/tile-ouna.png', name: 'unName', html: 'unRulesHtml' });
   var DISCORD_INVITE = 'https://discord.gg/WxdVM9mt6w';
   var DISCORD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
   function openRules(tab) {
@@ -405,6 +411,7 @@
     CheatUI.detach();
     BehimUI.detach();
     RamiUI.detach();
+    OunaUI.detach();
     Spect.stop(); Spect.reset(); // not watching any more, no eye
     Social.setRoomSkin(null); // back to my own table (a room may have shown the host's)
     if (solo) { solo.destroy(); solo = null; }
@@ -802,6 +809,83 @@
     }
   }
 
+  /* ---------- OUNA (أونا) ---------- */
+  var UN_PLAYERS = [{ v: 3, l: '3' }, { v: 4, l: '4' }, { v: 5, l: '5' }, { v: 6, l: '6' }];
+  function openOuna() {
+    var n = S.unn >= 3 && S.unn <= 6 ? S.unn : 4;
+    var html = '<h2>' + t('unName') + '</h2><p class="sheet-note">' + t('unDesc') + '</p>' +
+      '<div class="field"><label>' + t('m5Players') + '</label>' + seg('unn', UN_PLAYERS, n) + '</div>' +
+      '<div class="sheet-actions"><button class="btn green" id="unSolo">' + t('vsComputer') + '</button><button class="btn" id="unFriends">' + t('m5Friends') + '</button></div>' +
+      '<p class="sheet-note"><a href="#" id="unHowTo">' + t('howTo') + '</a></p>';
+    Modal.open(html, { cls: 'play-sheet',
+      onMount: function (sh) {
+        wireSeg(sh, 'unn', function (v) { S.unn = v; save(); });
+        sh.querySelector('#unSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startOunaSolo(); };
+        sh.querySelector('#unFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openOunaFriend(); };
+        sh.querySelector('#unHowTo').onclick = function (e) {
+          e.preventDefault();
+          Modal.open('<h2>' + t('unName') + '</h2><div class="rules">' + t('unRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="unBack">' + t('ok') + '</button></div>', {
+            wide: true, onMount: function (s2) { s2.querySelector('#unBack').onclick = openOuna; }
+          });
+        };
+      }
+    });
+  }
+  function startOunaSolo() {
+    cleanup();
+    var names = BOT_NAMES.slice().sort(function () { return Math.random() - .5; });
+    var me = window.Cloud && Cloud.user && Cloud.user(), n = S.unn >= 3 && S.unn <= 6 ? S.unn : 4;
+    var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
+    for (var i = 1; i < n; i++) seats.push({ name: names[i], kind: 'bot' });
+    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.Ouna });
+    OunaUI.attach(solo, { canNext: true, onLeave: toMenu });
+    show('game');
+    solo.start();
+  }
+  function openOunaFriend() {
+    var dcode = window.IN_DISCORD ? discordRoomCode() : null;
+    if (dcode) dcode = dcode + '-ON'; // its own room per voice channel, apart from the other games
+    var html = '<h2>' + t('unName') + ' · ' + t('m5Friends') + '</h2>' +
+      '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="unNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
+      '<button class="btn green wide" id="unCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
+      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="unErr"></div>';
+    Modal.open(html, { cls: 'play-sheet',
+      onMount: function (sh) {
+        var nameIn = sh.querySelector('#unNameIn');
+        sh.querySelector('#unCreate').onclick = function () {
+          Sfx.unlock();
+          var nm = nameIn.value.trim().slice(0, 16);
+          if (!nm) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+          S.name = nm; save(); refreshMenu();
+          if (dcode) { sh.querySelector('#unErr').innerHTML = '<div class="spinner"></div>' + t('connecting'); createRoom(dcode, function () { joinRoom(dcode, function (k) { sh.querySelector('#unErr').textContent = t(k); }); }, 'ouna'); }
+          else { Modal.close(); createRoom(null, null, 'ouna'); }
+        };
+        if (!S.name) nameIn.focus();
+      }
+    });
+  }
+  function renderOunaLobby(st, c) {
+    if (st.isHost && room) {
+      var members = st.seats.filter(function (s) { return s.kind === 'human'; }).length;
+      var items = UN_PLAYERS.map(function (x) { return { v: x.v, l: x.l, disabled: x.v < members }; });
+      c.innerHTML = '<div class="m5-lobby-tag un-tag">' + t('unName') + '</div>' +
+        '<div class="field"><label>' + t('m5Players') + '</label>' + seg('unn', items, st.mode) + '</div>' +
+        '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
+        (room.canStart() ? '<div class="lobby-wait">' + t('m5BotsFill') + '</div>' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
+      wireSeg(c, 'unn', function (v) { room.setMode(v); });
+      c.querySelector('#btnStartOnline').onclick = function () {
+        Sfx.unlock(); Sfx.click();
+        var game = room.startGame(S.level);
+        if (!game) return;
+        OunaUI.attach(game, { canNext: true, onLeave: toMenu });
+        show('game');
+        game.start();
+      };
+    } else {
+      c.innerHTML = '<div class="m5-lobby-tag un-tag">' + t('unName') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' + t('m5Players') + ': <bdi dir="ltr">' + st.mode + '</bdi></small></div>';
+    }
+  }
+
   // Discord Activity: everyone in the same voice channel shares Discord's instance_id → same room code.
   function discordRoomCode() {
     var m = /[?&]instance_id=([^&]+)/.exec(location.search);
@@ -872,7 +956,7 @@
       reqCards.push(card);
     });
     // first public room while the list was empty → phones with the app get one notification (the server limits it too)
-    r.on('firstPublic', function (info) { if (window.Cloud && Cloud.fn) Cloud.fn('notify-room', info).catch(function () { /* no notification, the room still works */ }); });
+    r.on('firstPublic', function (info) { if (info.variant === 'ouna' && !OUNA_ALL) return; /* phones cannot open this game yet */ if (window.Cloud && Cloud.fn) Cloud.fn('notify-room', info).catch(function () { /* no notification, the room still works */ }); });
     $('lobbyCode').textContent = '·····';
     function enterLobby() {
       if (Modal.isOpen()) Modal.close();
@@ -947,20 +1031,21 @@
       show('lobby');
     });
     g.on('view', function (v) {
-      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat', behim = v && v.variant === 'behim', rami = v && v.variant === 'rami';
+      var m50 = v && v.variant === 'm50', cheat = v && v.variant === 'cheat', behim = v && v.variant === 'behim', rami = v && v.variant === 'rami', ouna = v && v.variant === 'ouna';
       // a spectator switched player: start the screen again from that player's view
-      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); BehimUI.detach(); RamiUI.detach(); }
+      if (spect.reattach) { spect.reattach = false; attached = false; GameUI.detach(); M50UI.detach(); CheatUI.detach(); BehimUI.detach(); RamiUI.detach(); OunaUI.detach(); }
       if (!attached) {
         attached = true;
         if (spect.on) { var who = spect.list.filter(function (x) { return x.seat === spect.seat; })[0]; Spect.start(who ? who.name : '', choosePlayer, giftAnyone); }
         if (Modal.isOpen()) Modal.close();
-        if (rami) { RamiUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        if (ouna) { OunaUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
+        else if (rami) { RamiUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (behim) { BehimUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (cheat) { CheatUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else if (m50) { M50UI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
         else { GameUI.attach(g, { canNext: false, views: false, onLeave: toMenu }); show('game'); }
       }
-      if (rami) RamiUI.push(v); else if (behim) BehimUI.push(v); else if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
+      if (ouna) OunaUI.push(v); else if (rami) RamiUI.push(v); else if (behim) BehimUI.push(v); else if (cheat) CheatUI.push(v); else if (m50) M50UI.push(v); else GameUI.push(v);
     });
     g.on('error', function (key) {
       if (guest !== g) return;
@@ -995,6 +1080,7 @@
     if (st.variant === 'm50') { renderM50Lobby(st, c); return lobbyExtras(st, c); }
     if (st.variant === 'cheat') { renderCheatLobby(st, c); return lobbyExtras(st, c); }
     if (st.variant === 'rami') { renderRamiLobby(st, c); return lobbyExtras(st, c); }
+    if (st.variant === 'ouna') { renderOunaLobby(st, c); return lobbyExtras(st, c); }
     if (st.variant === 'behim') { renderBehimLobby(st, c); return lobbyExtras(st, c); }
     if (st.isHost && room) {
       c.innerHTML =
@@ -1077,6 +1163,7 @@
       Cloud.onChange(function () { setTimeout(checkNotices, 1500); });
     }
     if (!BEHIM_ON && $('tileBehim')) $('tileBehim').remove();
+    if (!OUNA_ON && $('tileOuna')) $('tileOuna').remove();
     if (!RAMI_ON && $('tileRami')) $('tileRami').remove();
     selectMode('classic');
 
@@ -1125,7 +1212,7 @@
   }
 
   window.App = { toast: toast, show: show, openSettings: function () { openSettings(); }, checkNotices: checkNotices,
-    behimOn: BEHIM_ON, ramiOn: RAMI_ON,
+    behimOn: BEHIM_ON, ramiOn: RAMI_ON, ounaOn: OUNA_ON,
     signIn: function () { if (window.IN_DISCORD) Cloud.discordSignIn(); else Cloud.signIn().catch(loginError); },
     // Online window: create a public room / ask to join one / join a friend's room from an invitation
     createPublic: function (variant, mode) { var n = Online.openCount(); Online.stopRooms(); createRoom(null, null, variant, { public: true, mode: mode, others: n }); },

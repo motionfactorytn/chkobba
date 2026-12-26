@@ -77,10 +77,12 @@
     this.spectators.forEach(function (sp) { if (sp.seat >= 0 && sp.conn && sp.conn.open) sp.conn.send({ t: 'view', v: self._view(sp.seat) }); });
     this._botReact();
     this._botTarbeg();
+    this._botCatch();
     if (st.phase !== 'play') return;
     if (this.seats[seat].kind === 'bot') {
       // CHEAT with friends: a computer waits a little before playing, so the others still have time to call LIAR!
       var liarTime = this.E.closeWindow && st.overlap && st.last ? 2500 + Math.random() * 1500 : 0;
+      if (this.E.botCatch && st.exposed >= 0) liarTime = 2600; // OUNA: time for a real player to press the button
       this.timers.push(setTimeout(function () { self._auto(seat); }, 700 + this._animDelay() + liarTime));
     } else if (this.online) {
       this.timers.push(setTimeout(function () { self._auto(seat); }, Math.max(this.E.TURN_MS ? 900 + this._animDelay() : 0, st.deadline - Date.now())));
@@ -119,6 +121,10 @@
       if (e.type === 'rmDeal') d += 900 + 25 * 14 * st0.n;        // RAMI
       if (e.type === 'rmDraw' || e.type === 'rmThrow' || e.type === 'rmBack') d += 500;
       if (e.type === 'rmOpen' || e.type === 'rmMeld' || e.type === 'rmAdd') d += 600 + 45 * e.ids.length;
+      if (e.type === 'unDeal') d += 700 + 35 * e.n;              // OUNA: the deal, a card on the pile, cards drawn, a message
+      if (e.type === 'unPlay') d += 450;
+      if (e.type === 'unDraw') d += 420 + 85 * Math.min(10, e.n);
+      if (e.type === 'unCaught' || e.type === 'unOut') d += 600;
       if (e.type === 'deal' || e.type === 'roundStart') d += 1100;
       if (e.chkobba) d += 1500;
     });
@@ -278,11 +284,22 @@
   HostGame.prototype.liar = function (seat, seen) {
     if (!this.E.challenge) return false;
     if (typeof seen === 'number' && seen !== this.st.seq) return false;
+    var keep = this.E.keepClock ? this.st.deadline : 0; // OUNA: the running turn keeps its clock
     if (!this.E.challenge(this.st, seat)) return false;
+    if (keep && this.st.phase === 'play') this._keepDeadline = keep + this._animDelay();
     this._push();
     return true;
   };
   HostGame.prototype.localLiar = function (seen) { return this.liar(this.localSeat, seen); };
+  // OUNA: a computer player may notice that somebody forgot to say it (a real player gets about 2 s to say it first)
+  HostGame.prototype._botCatch = function () {
+    var self = this, st = this.st, E = this.E, seq = st.seq;
+    if (!E.botCatch || st.phase !== 'play' || st.exposed < 0) return;
+    this.seats.forEach(function (s, i) {
+      if (s.kind !== 'bot' || !E.botCatch(st, i, self.level)) return;
+      self.timers.push(setTimeout(function () { if (self.st.seq === seq) self.liar(i); }, self._animDelay() + 1900 + Math.random() * 900));
+    });
+  };
   // computer players press too, after a human-like reaction time (they never press by mistake)
   HostGame.prototype._botTarbeg = function () {
     var self = this, st = this.st, E = this.E;
@@ -380,6 +397,7 @@
      player exchange public keys (ECDH P-256) and share an AES-GCM key nobody else in the channel can compute.
      Only signals without any card stay readable: __join, __ack, __hostHere, __probe, __bye, __hostClose, ping, who. */
   var NET = window.CHKOBBA_NET || 0; // rooms only work between equal numbers (see config.js)
+  var OUNA_NET = NET + 0.5;
   function b64(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
   function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   function newKeys() { // → { priv, pk }
@@ -460,9 +478,9 @@
     this.isPublic = !!opts.public;
     this._others = typeof opts.others === 'number' ? opts.others : -1; // open public rooms seen just before creating (-1: not known)
     this.invites = {}; // invitation token -> time (a friend I invited joins without waiting for my OK)
-    this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' || variant === 'rami' ? variant : 'classic';
-    this.mode = this.variant === 'cheat' || this.variant === 'behim' || this.variant === 'rami' ? 4 : 2;
-    if (opts.mode) this.mode = this.variant === 'cheat' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : this.variant === 'rami' ? (opts.mode === 2 ? 2 : 4) : opts.mode === 4 ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start); RAMI: 2 or 4
+    this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' || variant === 'rami' || variant === 'ouna' ? variant : 'classic';
+    this.mode = this.variant === 'cheat' || this.variant === 'behim' || this.variant === 'rami' || this.variant === 'ouna' ? 4 : 2;
+    if (opts.mode) this.mode = this.variant === 'cheat' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : this.variant === 'ouna' ? Math.max(3, Math.min(6, Math.floor(+opts.mode) || 4)) : this.variant === 'rami' ? (opts.mode === 2 ? 2 : 4) : opts.mode === 4 ? 4 : 2; // CHEAT rooms: always 4 seats; BEHIM: 3 to 5 (4 to start); OUNA: 3 to 6 (4 to start); RAMI: 2 or 4
     this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
     this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
     this.game = null;
@@ -506,7 +524,8 @@
       if (data && data.t === '__bye') { sendTo(toCid, data); return; }
       if (boxes[toCid]) boxes[toCid].seal(data, function (e) { sendTo(toCid, e); });
     }
-    function card(x) { x.pk = myPk; x.net = NET; return x; } // my public key and version, on every "I am the host"
+    // OUNA rooms carry a slightly higher number: a game too old to know OUNA then says "update" instead of opening a wrong screen
+    function card(x) { x.pk = myPk; x.net = self.variant === 'ouna' ? OUNA_NET : NET; return x; } // my public key and version, on every "I am the host"
 
     function otherHost() {
       var st = ch.presenceState ? ch.presenceState() : {};
@@ -810,7 +829,7 @@
   };
 
   HostRoom.prototype._seatOrder = function () {
-    if (this.variant !== 'classic') return [0, 1, 2, 3, 4].slice(0, this.mode); // -50 / CHEAT / BEHIM: seats in join order
+    if (this.variant !== 'classic') return [0, 1, 2, 3, 4, 5].slice(0, this.mode); // -50 / CHEAT / BEHIM / OUNA: seats in join order
     return this.mode === 4 ? [0, 2, 1, 3] : [0, 1];
   };
 
@@ -866,6 +885,7 @@
     if (this.game) return;
     if (this.variant === 'cheat') return; // always 4
     if (this.variant === 'behim') { if (mode >= 3 && mode <= 5 && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
+    if (this.variant === 'ouna') { if (mode >= 3 && mode <= 6 && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (this.variant === 'rami') { if ((mode === 2 || mode === 4) && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (this.variant === 'm50') { if ((mode === 2 || mode === 4) && mode >= this._acc().length) { this.mode = mode; this._broadcast(); } return; }
     if (mode === 2 && !this.canSet1v1()) return;
@@ -937,7 +957,7 @@
     this.members.filter(function (m) { return m.pending; }).forEach(function (m) { self0.reject(m.id, 'roomStarted'); });
     var specs = this.spectators;
     this.game = new HostGame({ mode: this.mode, target: this.target, rule: this.rule, seats: gseats, online: true, level: level,
-      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : this.variant === 'behim' ? window.Behim : this.variant === 'rami' ? window.Rami : undefined });
+      engine: this.variant === 'm50' ? window.M50 : this.variant === 'cheat' ? window.Cheat : this.variant === 'behim' ? window.Behim : this.variant === 'rami' ? window.Rami : this.variant === 'ouna' ? window.Ouna : undefined });
     this.game.spectators = specs; this.gone = [];
     var self = this;
     specs.forEach(function (sp) { self._specList(sp); }); // those waiting can now pick a player
@@ -1110,7 +1130,7 @@
     // h: { cid, pk, net } of the host
     function connectTo(h) {
       if (opened || self.closed) return;
-      if (!h.pk || h.net !== NET) { // another version: its rules or its messages are different
+      if (!h.pk || (h.net !== NET && h.net !== OUNA_NET)) { // another version: its rules or its messages are different
         self.closed = true; clearTimeout(self._connTo); clearInterval(self._joinRetry);
         slog('room version ' + h.net + ', mine ' + NET);
         self.emit('error', h.pk && h.net > NET ? 'verMe' : 'verHost'); return;
