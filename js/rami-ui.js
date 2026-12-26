@@ -109,7 +109,7 @@
       h = '<div class="rm-stage"><div class="rm-sgroups">' + ms.map(function (x, i) {
         return '<button type="button" class="rm-sgroup" data-un="' + i + '">' + x.cards.map(function (id) { return '<span class="card" data-c="' + esc(id) + '">' + cardIn(id) + '</span>'; }).join('') + '<em>' + R.points(x) + '</em></button>';
       }).join('') + '</div><span class="rm-spts' + (o.points >= cur.need ? ' ok' : '') + '" dir="ltr">' + o.points + ' / ' + cur.need + '</span>';
-      var why = play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : '';
+      var why = play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : play && R.CFG.KEEP_LAST && stagedIds().length >= cur.hand.length ? t('rmKeepLast') : '';
       h += '<button type="button" class="btn small green" data-act="open"' + (play && o.ok && !why ? '' : ' disabled') + '>' + t('rmOpenBtn') + '</button></div>';
       if (why) h += '<span class="rm-why">' + why + '</span>';
     }
@@ -280,7 +280,7 @@
     if (act === 'stage') { var g = R.meld(s); if (g) { staged.push(g.cards.slice()); sel = {}; renderHand(); renderSel(); } }
     else if (act === 'sort') { arrange(); renderHand(); renderSel(); }
     else if (act === 'open') send({ type: 'open', melds: staged.map(function (x) { return x.slice(); }) });
-    else if (act === 'meld') send({ type: 'meld', ids: s });
+    else if (act === 'meld') { if (R.CFG.KEEP_LAST && s.length >= cur.hand.length) return say('rmKeepLast'); send({ type: 'meld', ids: s }); }
     else if (act === 'back') send({ type: 'back' });
     else if (act === 'throw') throwCard(s[0]);
   }

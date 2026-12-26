@@ -19,6 +19,7 @@
     OPEN_ABOVE_LAST: true,     // after an opening of 81, the next player needs 82
     OPEN_NATURAL_RUN: false,   // true = the opening also needs a sequence without a joker (removed: the points are enough)
     JOKER_COUNTS: true,        // in an opening a joker is worth the card it stands for
+    KEEP_LAST: true,           // new combinations never empty the hand: the last card is thrown, or added to a combination of the table
     MIN_NATURAL: 2,            // real cards in every combination
     TARGET: 500,               // the match ends when somebody reaches this; the lowest total wins
     NOT_OPENED: 100,           // a player who never opened takes this, whatever they hold

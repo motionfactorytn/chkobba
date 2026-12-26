@@ -376,10 +376,10 @@
   if (RAMI_ON) RULE_TABS.push({ id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName', html: 'rmRulesHtml' });
   /* OUNA is being tried out: Discord and the owner's own computer only (the Android app also runs on "localhost", so it is
      left out by name). To show it everywhere: OUNA_ALL = true. */
-  var OUNA_ALL = false;
+  var OUNA_ALL = true;
   var OUNA_ON = OUNA_ALL || !!window.IN_DISCORD || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()));
   /* BELOTE: tried out in the same places as OUNA. To show it everywhere: BELOTE_ALL = true. */
-  var BELOTE_ALL = false;
+  var BELOTE_ALL = true;
   var BELOTE_ON = BELOTE_ALL || !!window.IN_DISCORD || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()));
   if (BELOTE_ON) RULE_TABS.push({ id: 'belote', img: 'assets/ui/tile-belote.png', name: 'blName', html: 'blRulesHtml' });
   if (OUNA_ON) RULE_TABS.push({ id: 'ouna', img: 'assets/ui/tile-ouna.png', name: 'unName', html: 'unRulesHtml' });

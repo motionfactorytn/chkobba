@@ -127,7 +127,7 @@
     } else if (mv.type === 'open') {
       if (p.opened || !Array.isArray(mv.melds) || !mv.melds.length || mv.melds.length > 5 || !mv.melds.every(Array.isArray)) return false;
       var all = [].concat.apply([], mv.melds);
-      if (!own(p.hand, all)) return false;
+      if (!own(p.hand, all) || (CFG.KEEP_LAST && all.length >= p.hand.length)) return false; // a card must stay for the end of the turn
       var ms = mv.melds.map(R.meld);
       if (ms.some(function (x) { return !x; })) return false;
       var o = R.opening(ms, st.need);
@@ -139,7 +139,7 @@
       ev.push({ type: 'rmOpen', seat: seat, first: first, n: ms.length, ids: all, points: o.points });
       pushLog(st, { k: 'open', seat: seat, n: o.points });
     } else if (mv.type === 'meld') {
-      if (!p.opened || !own(p.hand, mv.ids) || !(m = R.meld(mv.ids))) return false;
+      if (!p.opened || !own(p.hand, mv.ids) || (CFG.KEEP_LAST && mv.ids.length >= p.hand.length) || !(m = R.meld(mv.ids))) return false;
       p.hand = without(p.hand, mv.ids); m.owner = seat; st.melds.push(m);
       ev.push({ type: 'rmMeld', seat: seat, m: st.melds.length - 1, ids: mv.ids.slice() });
       pushLog(st, { k: 'meld', seat: seat, n: mv.ids.length });
@@ -291,6 +291,26 @@
     }
     return best || melds;
   }
+  // a combination that would empty the hand: the same one without a card that can be added to it right after, or null
+  function shorter(g) {
+    for (var i = 0; i < g.length; i++) {
+      var rest = g.filter(function (_, k) { return k !== i; }), x = R.isJoker(g[i]) ? null : R.meld(rest), y = x && R.extend(x, [g[i]]);
+      if (y && !y.back.length) return rest;
+    }
+    return null;
+  }
+  // the opening of a computer player, always leaving a card in the hand; null when that is not possible
+  function botOpening(st, hand) {
+    var sol = solve(hand, { need: st.need, must: st.took }); if (!sol) return null;
+    var ms = smallestOpening(sol.melds, st.need, st.took);
+    if (!CFG.KEEP_LAST || ms.reduce(function (a, g) { return a + g.length; }, 0) < hand.length) return ms;
+    for (var i = 0; i < ms.length; i++) {
+      var g = shorter(ms[i]); if (!g) continue;
+      var out = ms.slice(); out[i] = g;
+      if (R.opening(out.map(R.meld), st.need).ok && (!st.took || out.some(function (q) { return q.indexOf(st.took) >= 0; }))) return out;
+    }
+    return null;
+  }
   function botMove(st, seat, level) {
     var p = st.players[seat], top = st.disc[st.disc.length - 1], sol, i, x;
     if (st.step === 'draw') {
@@ -306,13 +326,17 @@
       return { type: 'draw', from: take ? 'disc' : 'stock' };
     }
     if (!p.opened) {
-      sol = solve(p.hand, { need: st.need, must: st.took });
-      if (sol) return { type: 'open', melds: smallestOpening(sol.melds, st.need, st.took) };
+      sol = botOpening(st, p.hand);
+      if (sol) return { type: 'open', melds: sol };
       if (st.took) return { type: 'back' };
       return pickThrow(st, seat, level);
     }
     sol = solve(p.hand);
-    if (sol) return { type: 'meld', ids: sol.melds[0] };
+    if (sol) {
+      var lay = sol.melds.slice().sort(function (a, b) { return a.length - b.length; })[0]; // the longest one last: it can give a card
+      if (CFG.KEEP_LAST && lay.length >= p.hand.length) lay = shorter(lay);
+      if (lay) return { type: 'meld', ids: lay };
+    }
     var pr = jokerPair(st, p.hand);
     if (pr) return { type: 'add', m: pr.m, ids: pr.ids };
     var nat = p.hand.filter(function (id) { return !R.isJoker(id); }), jok = p.hand.filter(R.isJoker);

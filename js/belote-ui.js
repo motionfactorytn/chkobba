@@ -79,7 +79,7 @@
   /* ---------- render ---------- */
   function myTurn() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !waiting && !window.SPECTATING; }
   function bidding(v) { return v.phase === 'play' && v.stage !== 'cards'; }
-  function cardImg(id) { return '<img alt="" src="' + Cards.rami(id) + '">'; }
+  function cardImg(id) { return '<img alt="" src="' + Cards.belote(id) + '">'; }
 
   function render(v) {
     sizeCards();
@@ -297,7 +297,7 @@
     if (!to || !from) return;
     if (e.seat === cur.mySeat) { var el = document.querySelector('#myHand [data-cid="' + e.card + '"]'); if (el) { from = rectOf(el); el.remove(); } }
     else { var se = seats[relOf(e.seat)]; if (se.row && se.row.lastChild) se.row.lastChild.remove(); }
-    var g = ghost(Cards.rami(e.card), from, 70);
+    var g = ghost(Cards.belote(e.card), from, 70);
     Sfx.play();
     await glide(g, to, 340, 0);
     var s = document.querySelector('#blTrick .s-' + POS[relOf(e.seat)]);
@@ -392,7 +392,7 @@
       else if (e.type === 'blTake') {
         shout(e.seat, t('blTakes') + ' ' + { h: '♥', d: '♦', c: '♣', s: '♠' }[e.suit] + '\uFE0E', true); Sfx.pop();
         var up = $('blUp'), to = seatRect(e.seat);
-        if (up && to) { var gh = ghost(Cards.rami(e.up), rectOf(up), 70); up.style.visibility = 'hidden'; await wait(450); await glide(gh, to, 420, 0); gh.remove(); }
+        if (up && to) { var gh = ghost(Cards.belote(e.up), rectOf(up), 70); up.style.visibility = 'hidden'; await wait(450); await glide(gh, to, 420, 0); gh.remove(); }
       }
       else if (e.type === 'blPlay') await playFlight(e);
       else if (e.type === 'blAnn') { shout(e.seat, kindsText(e.kinds) + '!', true); Sfx.bought(); await wait(600); }
@@ -474,7 +474,8 @@
       $('game').classList.add('mode-belote');
       $('board').querySelectorAll('.seat, .pile, .m5x, .cx, .bh, .un, .bl').forEach(function (e) { e.remove(); });
       wipe();
-      Belote.newDeck().forEach(function (id) { Cards.keep(Cards.rami(id)); });
+      Belote.newDeck().forEach(function (id) { Cards.keep(Cards.belote(id)); });
+      var mg = gen; Cards.beloteReady().then(function () { if (gen === mg && cur && !busy) render(cur); });
       if (opts.views !== false) s.on('view', push);
       s.on('emoji', showEmoji);
       s.on('gift', showGift);

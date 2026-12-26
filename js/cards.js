@@ -41,6 +41,36 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(base(hat + '<g transform="translate(151 392) scale(.8)">' + word + '</g>', uid));
   }
 
+  // BELOTE only: the 32 cards of a real belote pack, with the value and the suit in two corners (7 8 9 10 V D R A).
+  // 7 to 10 and the ace are drawn here; V, D and R are the game's own pictures with their corner added on a canvas.
+  var BL_LETTER = { 1: 'A', 11: 'V', 12: 'D', 13: 'R' }, BL_X = [105, 197];
+  var BL_LAYOUT = { 7: [[84, 207], [330], [145], []], 8: [[84, 207], [330], [145], [269]], 9: [[78, 164], [250, 336], [207], []], 10: [[78, 164], [250, 336], [121], [293]] }; // rows, rows upside down, middle, middle upside down
+  function blCorner(r, s, uid, cover) {
+    var c = isRed(s) ? COLORS.red[1] : COLORS.dark[1], one = (cover ? '<path d="M20 16H87V80H71V114H20Z" fill="#fff"/>' : '') +
+      '<text x="45" y="62" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="' + (r === 10 ? 44 : 52) + '"' + (r === 10 ? ' letter-spacing="-5"' : '') + ' text-anchor="middle" fill="' + c + '">' + (BL_LETTER[r] || r) + '</text>' + pip(s, 45, 90, 0.2, 0, uid);
+    return one + '<g transform="rotate(180 151.5 206.5)">' + one + '</g>';
+  }
+  function blFace(r, s) {
+    var uid = ++uidSeq, out = '', L = BL_LAYOUT[r];
+    if (L) L.forEach(function (ys, k) { ys.forEach(function (y) { (k < 2 ? BL_X : [151]).forEach(function (x) { out += pip(s, x, y, 0.25, k % 2, uid); }); }); });
+    else out = pip(s, 151, 207, 0.5, 0, uid);
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(base(out + blCorner(r, s, uid), uid));
+  }
+  function loadImg(u) { return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = no; im.src = u; }); }
+  var blWait = null;
+  function blCourts() { // resolves when V, D and R are ready; a picture that fails stays as it is in the other games
+    return blWait || (blWait = Promise.all(['c', 'd', 'h', 's'].map(function (s) {
+      return Promise.all([11, 12, 13].map(function (r) {
+        var uid = ++uidSeq, svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420" viewBox="0 0 300 420"><defs><clipPath id="r' + uid + '"><rect x="100" y="-50" width="200" height="300"/></clipPath></defs>' + blCorner(r, s, uid, true) + '</svg>';
+        return Promise.all([loadImg(Cards.rami(s + r)), loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))]).then(function (im) {
+          var cv = document.createElement('canvas'); cv.width = 300; cv.height = 420;
+          var g = cv.getContext('2d'); g.drawImage(im[0], 0, 0, 300, 420); g.drawImage(im[1], 0, 0, 300, 420);
+          cache['bl' + s + r] = cv.toDataURL('image/png'); keep(cache['bl' + s + r]);
+        }).catch(function () { /* the plain picture is used */ });
+      }));
+    })));
+  }
+
   var FACE_LETTER = { 8: 'Q', 9: 'J', 10: 'K' };
 
   function isRed(s) { return s === 'd' || s === 'h'; }
@@ -148,6 +178,14 @@
       }
       return cache[id] || (cache[id] = jokerFace(+id.slice(1)));
     },
+    // BELOTE card ids ("s7", "h11", "c1")
+    belote: function (id) {
+      var s = id[0], r = parseInt(id.slice(1), 10), key = 'bl' + s + r;
+      if (cache[key]) return cache[key];
+      if (r > 10) return Cards.rami(id); // until beloteReady()
+      return (cache[key] = blFace(r, s));
+    },
+    beloteReady: blCourts,
     keep: function (u) { keep(u); },
     back: 'assets/cards/back.png',
     backChkobba: 'assets/cards/back-chkobba.png', // collected pile once a team has made a chkobba
