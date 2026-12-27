@@ -68,6 +68,7 @@
       if (this._turnId !== st.tid) { this._turnId = st.tid; this._turnEnd = Date.now() + this.E.TURN_MS + this._animDelay(); }
       st.deadline = this._turnEnd;
     }
+    if (st.vote) st.deadline = 0; // RAMI: the turn clock stands still during a "deal again" vote
     this._cheatWindow(); // CHEAT: sets the LIAR! window end before the views go out
     this.seats.forEach(function (s, i) {
       if (s.kind === 'local') self.emit('view', self._view(i));
@@ -79,10 +80,12 @@
     this._botTarbeg();
     this._botCatch();
     if (st.phase !== 'play') return;
+    if (st.vote) { this._voteTimers(); return; }
     if (this.seats[seat].kind === 'bot') {
       // CHEAT with friends: a computer waits a little before playing, so the others still have time to call LIAR!
       var liarTime = this.E.closeWindow && st.overlap && st.last ? 2500 + Math.random() * 1500 : 0;
       if (this.E.botCatch && st.exposed >= 0) liarTime = 2600; // OUNA: time for a real player to press the button
+      if (this.E.FRESH_MS && (st.events || []).some(function (e) { return e.type === 'rmDeal'; })) liarTime = this.E.FRESH_MS; // RAMI: time to ask for a new deal
       this.timers.push(setTimeout(function () { self._auto(seat); }, 700 + this._animDelay() + liarTime));
     } else if (this.online) {
       this.timers.push(setTimeout(function () { self._auto(seat); }, Math.max(this.E.TURN_MS ? 900 + this._animDelay() : 0, st.deadline - Date.now())));
@@ -92,6 +95,7 @@
   HostGame.prototype._view = function (seat) {
     var v = this.E.viewFor(this.st, seat);
     v.timeLeft = this.st.deadline ? Math.max(0, this.st.deadline - Date.now()) : 0;
+    if (v.vote) v.voteLeft = Math.max(0, this._voteEnd - Date.now()); // RAMI: "deal again" vote
     if (this.st.windowEnd) v.windowLeft = Math.max(0, this.st.windowEnd - Date.now()); // CHEAT: LIAR! window
     // online rooms: everybody sees the host's table and card back
     if (this.online && window.Social && Social.mySkin) v.skin = Social.mySkin();
@@ -120,6 +124,7 @@
       if (e.type === 'bhPairs') d += 500 + 260 * e.pairs.length; // BEHIM: pairs leave the hands after the deal
       if (e.type === 'bhOut') d += 700;
       if (e.type === 'bhDeal') d += 900 + 45 * e.n;              // BEHIM: the cards are dealt one by one from the middle
+      if (e.type === 'rmRedeal') d += 1300;
       if (e.type === 'rmDeal') d += 900 + 25 * 14 * st0.n;        // RAMI
       if (e.type === 'rmDraw' || e.type === 'rmThrow' || e.type === 'rmBack') d += 500;
       if (e.type === 'rmOpen' || e.type === 'rmMeld' || e.type === 'rmAdd') d += 600 + 45 * e.ids.length;
@@ -260,6 +265,34 @@
   };
   HostGame.prototype.localReorder = function (ids) { return this.reorder(this.localSeat, ids); };
 
+  /* RAMI "fresh": a player asks everybody for a new deal (msg.ask), or answers the question (msg.id, msg.yes) */
+  HostGame.prototype.fresh = function (seat, msg) {
+    var st = this.st, E = this.E, now = Date.now();
+    if (!E.ask || !msg) return false;
+    if (msg.ask) {
+      if (!E.ask(st, seat)) return false;
+      this._voteEnd = now + E.VOTE_MS; this._voteAt = this.seats.map(function () { return now + 900 + Math.random() * 1600; }); // when each computer answers
+      this._voteKeep = Math.max(20000, (this._turnEnd || 0) - now); // the running turn gets its time back afterwards
+    } else {
+      if (!E.answer(st, seat, +msg.id, msg.yes === true)) return false;
+      if (!st.vote) this._turnEnd = now + this._voteKeep; // refused (a new deal starts a new clock by itself)
+    }
+    this._push();
+    return true;
+  };
+  HostGame.prototype.localFresh = function (msg) { return this.fresh(this.localSeat, msg); };
+  HostGame.prototype._voteTimers = function () {
+    var self = this, st = this.st, E = this.E, id = st.vote.id;
+    this.timers.push(setTimeout(function () {
+      if (!self.st.vote || self.st.vote.id !== id || !E.voteTimeout(self.st)) return;
+      self._turnEnd = Date.now() + self._voteKeep; self._push();
+    }, Math.max(0, this._voteEnd - Date.now())));
+    this.seats.forEach(function (s, i) {
+      if (s.kind !== 'bot' || st.vote.yes[i]) return;
+      self.timers.push(setTimeout(function () { if (self.seats[i].kind === 'bot') self.fresh(i, { id: id, yes: E.botAnswer(self.st, i) }); }, Math.max(300, self._voteAt[i] - Date.now())));
+    });
+  };
+
   /* CHEAT mode: after every play a "LIAR!" window opens for the others. The host closes it on time (the play stands)
      and lets the computer players decide whether to call LIAR!, after a human-like delay inside the window. */
   HostGame.prototype._cheatWindow = function () {
@@ -320,6 +353,7 @@
     if (msg.t === 'move') this.play(seat, msg.mv);
     else if (msg.t === 'tarbeg') this.tarbeg(seat, +msg.seq);
     else if (msg.t === 'liar') this.liar(seat, +msg.seq);
+    else if (msg.t === 'fresh') this.fresh(seat, msg);
     else if (msg.t === 'order' && Array.isArray(msg.ids) && msg.ids.length <= 40) this.reorder(seat, msg.ids);
     else if (msg.t === 'emoji' && typeof msg.e === 'string' && msg.e.length <= 8) this.emoji(seat, msg.e);
     else if (msg.t === 'gift') this.gift(seat, +msg.to, msg.g);
@@ -1274,6 +1308,7 @@
   GuestGame.prototype.watchMatch = function () { if (this.conn && this.conn.open) this.conn.send({ t: 'watch' }); };
   GuestGame.prototype.spectate = function (seat) { this.specSeat = seat; this.viewSeq = -1; if (this.conn && this.conn.open) this.conn.send({ t: 'specSeat', seat: seat }); };
   GuestGame.prototype.localLiar = function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'liar', seq: seen }); };
+  GuestGame.prototype.localFresh = function (m) { if (this.conn && this.conn.open) this.conn.send({ t: 'fresh', ask: m.ask ? 1 : 0, id: m.id, yes: !!m.yes }); };
   GuestGame.prototype.localTarbeg =function (seen) { if (this.conn && this.conn.open) this.conn.send({ t: 'tarbeg', seq: seen }); };
   GuestGame.prototype.localEmoji =function (e) { if (this.conn && this.conn.open) this.conn.send({ t: 'emoji', e: e }); };
   GuestGame.prototype.localGift = function (to, g) { if (this.conn && this.conn.open) this.conn.send({ t: 'gift', to: to, g: g }); };

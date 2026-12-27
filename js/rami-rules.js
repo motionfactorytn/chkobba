@@ -17,6 +17,7 @@
     DEAL_PAIRS_JOKER: 3,       // when the hand also has a joker
     OPEN: 71,                  // points needed to open
     OPEN_ABOVE_LAST: true,     // after an opening of 81, the next player needs 82
+    FULL_OPEN_BELOW: true,     // an opening that gets rid of the whole hand in the same turn only needs OPEN points, not more than the last one
     OPEN_NATURAL_RUN: false,   // true = the opening also needs a sequence without a joker (removed: the points are enough)
     JOKER_COUNTS: true,        // in an opening a joker is worth the card it stands for
     KEEP_LAST: true,           // new combinations never empty the hand: the last card is thrown, or added to a combination of the table
@@ -26,6 +27,8 @@
     ZALTA: 50,                 // getting rid of all the cards with the card the previous player just threw: that player takes this on top
     HAND_ACE: 10, HAND_FACE: 10, HAND_JOKER: 25, // cards left in the hand (2 to 10: their number)
     RESHUFFLES: 2,             // the thrown cards become a new pile this many times; then the round is a draw (0 points)
+    VOTE_MS: 20000,            // "deal again" vote: no answer after this long counts as no
+    FRESH_MS: 7000,            // a computer that starts waits this long before its first card, so the players can ask for a new deal
     TURN_MS: 60000             // online: time for a whole turn
   };
 

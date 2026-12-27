@@ -74,7 +74,7 @@
   function openEmotes(e) { e.stopPropagation(); if (active() && !window.SPECTATING) $('btnEmoji').click(); }
 
   /* ---------- my cards ---------- */
-  function mine() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !waiting && !window.SPECTATING; }
+  function mine() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !cur.vote && !waiting && !window.SPECTATING; }
   function me() { return cur.players[cur.mySeat] || {}; }
   function stagedIds() { return [].concat.apply([], staged); }
   function selected() { return order.filter(function (id) { return sel[id]; }); }
@@ -105,20 +105,45 @@
     if (cur.phase !== 'play' || window.SPECTATING) { bar.innerHTML = ''; return; }
     var s = selected(), m = R.meld(s), opened = me().opened, my = mine(), play = my && cur.step === 'play', h = '', b = '';
     if (!opened && staged.length) {
-      var ms = staged.map(R.meld), o = R.opening(ms, cur.need);
+      var ms = staged.map(R.meld), o = R.opening(ms, cur.need), st0 = stagedIds(), full = !o.ok && Rami.fullOpening(cur.melds, ms, cur.hand.filter(function (id) { return st0.indexOf(id) < 0; }));
       h = '<div class="rm-stage"><div class="rm-sgroups">' + ms.map(function (x, i) {
         return '<button type="button" class="rm-sgroup" data-un="' + i + '">' + x.cards.map(function (id) { return '<span class="card" data-c="' + esc(id) + '">' + cardIn(id) + '</span>'; }).join('') + '<em>' + R.points(x) + '</em></button>';
-      }).join('') + '</div><span class="rm-spts' + (o.points >= cur.need ? ' ok' : '') + '" dir="ltr">' + o.points + ' / ' + cur.need + '</span>';
-      var why = play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : play && R.CFG.KEEP_LAST && stagedIds().length >= cur.hand.length ? t('rmKeepLast') : '';
-      h += '<button type="button" class="btn small green" data-act="open"' + (play && o.ok && !why ? '' : ' disabled') + '>' + t('rmOpenBtn') + '</button></div>';
+      }).join('') + '</div><span class="rm-spts' + (o.points >= cur.need || full ? ' ok' : '') + '" dir="ltr">' + o.points + ' / ' + cur.need + '</span>';
+      var why = play && cur.took && stagedIds().indexOf(cur.took) < 0 ? t('rmUseTook') : play && R.CFG.KEEP_LAST && stagedIds().length >= cur.hand.length ? t('rmKeepLast') : !o.ok && !full && o.points >= R.CFG.OPEN ? t('rmFullNeed', { n: cur.need }) : '';
+      h += '<button type="button" class="btn small green" data-act="open"' + (play && (o.ok || full) && !why ? '' : ' disabled') + '>' + t('rmOpenBtn') + '</button></div>';
+      if (full && !why) h += '<span class="rm-why" style="color:#b9ff8a">✓ ' + t('rmFullOk') + '</span>';
       if (why) h += '<span class="rm-why">' + why + '</span>';
     }
     if (!opened) b += '<button type="button" class="btn small" data-act="stage"' + (m ? '' : ' disabled') + '>＋ ' + t('rmStage') + (m ? ' <bdi>' + R.points(m) + '</bdi>' : '') + '</button>';
     else b += '<button type="button" class="btn small green" data-act="meld"' + (play && m ? '' : ' disabled') + '>' + t('rmLay') + '</button>';
     if (play && cur.took && !opened) b += '<button type="button" class="btn small ghost" data-act="back">↩ ' + t('rmBackBtn') + '</button>';
     b += '<button type="button" class="btn small rm-throw" data-act="throw"' + (play && s.length === 1 && canThrow(s[0]) ? '' : ' disabled') + '>' + t('rmThrow') + '</button>';
+    if (cur.fresh) b += '<button type="button" class="btn small rm-fresh" data-act="fresh">🔄 ' + t('rmFresh') + '</button>';
     b += '<button type="button" class="btn small ghost" data-act="sort">⇅ ' + t('rmSort') + '</button>';
     bar.innerHTML = h + '<div class="rm-acts">' + b + '</div>';
+  }
+  /* "fresh": the question everybody has to answer. Not a normal window: it stays until the vote is over. */
+  function renderVote(v) {
+    var el = $('rmVote'), q = v.vote;
+    if (!q || v.phase !== 'play') { if (el) el.remove(); return; }
+    var isNew = !el || +el.dataset.id !== q.id, my = v.mySeat, asked = !q.yes[my] && !window.SPECTATING, left = Math.max(0, v.voteLeft || 0);
+    if (!el) { el = document.createElement('div'); el.id = 'rmVote'; el.className = 'rm-vote rm'; $('game').appendChild(el); el.onclick = onVote; }
+    el.dataset.id = q.id;
+    el.innerHTML = '<div class="rm-vbox' + (isNew ? ' in' : '') + '" role="dialog"><h3>🔄 ' + t('rmFreshAsk') + '</h3><p>' + t(q.by === my ? 'rmFreshByMe' : 'rmFreshBy', { name: esc(nameOf(q.by)) }) + '</p>' +
+      '<div class="rm-vlist">' + v.players.map(function (p, i) {
+        var col = AVATAR_COLORS[i % 4];
+        return '<span class="' + (q.yes[i] ? 'yes' : '') + '"><i style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' + avatarInner(p) + '</i><em>' + (q.yes[i] ? '✓' : '…') + '</em><small>' + esc(nameOf(i)) + '</small></span>';
+      }).join('') + '</div>' +
+      (asked ? '<div class="rm-vbtns"><button type="button" class="btn green" data-v="1">' + t('rmYes') + '</button><button type="button" class="btn rm-no" data-v="0">' + t('rmNoBtn') + '</button></div>' : '<div class="rm-vwait">' + t('rmFreshWait') + '</div>') +
+      '<div class="rm-vtime"><b style="--from:' + (left / R.CFG.VOTE_MS * 100).toFixed(1) + '%;animation-duration:' + left + 'ms"></b></div></div>';
+    if (isNew) { if (Modal.isOpen() && !Modal.isResult()) Modal.close(); Sfx.pop(); }
+  }
+  function onVote(e) {
+    var b = e.target.closest('[data-v]'); if (!b || !cur || !cur.vote || !session.localFresh) return;
+    Sfx.unlock(); Sfx.click();
+    b.parentNode.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+    session.localFresh({ id: cur.vote.id, yes: b.dataset.v === '1' });
+    setTimeout(function () { document.querySelectorAll('#rmVote button').forEach(function (x) { x.disabled = false; }); }, 4000); // the answer was lost on the way: they can press again
   }
   function canThrow(id) { return !(cur.took && !me().opened) && R.throwable(cur.hand, cur.took).indexOf(id) >= 0; }
 
@@ -163,11 +188,11 @@
       se.root.classList.toggle('turn', v.phase === 'play' && v.turn === se.seat);
       se.root.classList.toggle('rm-opened', p.opened);
     }
-    renderBar(); renderLog(v); markFits();
+    renderBar(); renderLog(v); markFits(); renderVote(v);
     deadline = v.timeLeft > 0 ? performance.now() + v.timeLeft : 0;
     $('turnBar').classList.toggle('show', deadline > 0 && my); tick();
     var hint = $('hint'); hint.classList.toggle('me', my);
-    hint.innerHTML = v.phase !== 'play' ? '' : !my ? t('rmTurnOf', { name: esc(nameOf(v.turn)) }) : dr ? t(v.noDisc ? 'rmDrawStock' : 'rmDraw') : me().opened ? t('rmPlayOpened') : v.first ? t('rmPlayFirst', { n: v.need }) : t('rmPlay', { n: v.need });
+    hint.innerHTML = v.phase !== 'play' ? '' : v.vote ? t('rmFreshWait') : !my ? t('rmTurnOf', { name: esc(nameOf(v.turn)) }) : dr ? t(v.noDisc ? 'rmDrawStock' : 'rmDraw') : me().opened ? t('rmPlayOpened') : v.first ? t('rmPlayFirst', { n: v.need }) : t('rmPlay', { n: v.need });
     layout();
   }
 
@@ -256,6 +281,7 @@
     if (!mine()) return;
     if (cur.step !== 'play') return say('rmDrawFirst');
     if (cur.took && !me().opened) return say('rmMustOpen');
+    if (cur.low && cur.hand.length > 1 && Rami.finish(cur.melds, cur.hand)) return say('rmFullFirst');
     if (!canThrow(id)) return say(R.isJoker(id) ? 'rmNoJokerThrow' : 'rmNoSameThrow');
     Sfx.click(); send({ type: 'throw', id: id });
   }
@@ -281,6 +307,7 @@
     else if (act === 'sort') { arrange(); renderHand(); renderSel(); }
     else if (act === 'open') send({ type: 'open', melds: staged.map(function (x) { return x.slice(); }) });
     else if (act === 'meld') { if (R.CFG.KEEP_LAST && s.length >= cur.hand.length) return say('rmKeepLast'); send({ type: 'meld', ids: s }); }
+    else if (act === 'fresh') { a.disabled = true; session.localFresh({ ask: 1 }); setTimeout(function () { a.disabled = false; }, 4000); }
     else if (act === 'back') send({ type: 'back' });
     else if (act === 'throw') throwCard(s[0]);
   }
@@ -502,6 +529,7 @@
     var dr = ev.filter(function (x) { return x.type === 'rmDraw' && x.seat === v.mySeat; })[0];
     if (dr) fresh1 = dr.card; else if (v.turn !== v.mySeat) fresh1 = null;
     if (start && !same) {
+      if (!first && ev.some(function (x) { return x.type === 'rmRedeal'; })) { var old = $('rmVote'); if (old) old.remove(); Sfx.turn(); banner('🔄 ' + t('rmFreshDone')); await wait(1200); if (!live()) return; }
       $('game').classList.add('rm-dealing'); render(v); Sfx.whoosh();
       if (!document.hidden) await dealAnim(v);
       $('game').classList.remove('rm-dealing'); if (!live()) return;
@@ -511,6 +539,7 @@
     for (i = 0; i < ev.length; i++) {
       e = ev[i];
       if (e.type === 'rmOpen' && !first) banner('🔓 ' + t(e.seat === v.mySeat ? 'rmOpenedMe' : 'rmOpened', { name: nameOf(e.seat), n: e.points }));
+      if (e.type === 'rmRefuse' && !first) App.toast(t(e.late ? 'rmFreshLate' : e.seat === v.mySeat ? 'rmFreshNoMe' : 'rmFreshNo', { name: nameOf(e.seat) }));
       if (e.type === 'rmShuffle' && !first) banner('⟳ ' + t('rmLog_shuffle'));
       if (e.ids && !quiet) await layFlight(e, src);
       if (e.back && e.back.length && !first) banner('★ ' + t(e.seat === v.mySeat ? 'rmJokerMe' : 'rmJoker', { name: nameOf(e.seat) }));

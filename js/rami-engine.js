@@ -43,6 +43,10 @@
   function startRound(st) {
     st.round += 1;
     st.starter = st.round === 1 ? Math.floor(Math.random() * st.n) : (st.starter + 1) % st.n;
+    deal(st);
+  }
+  function deal(st) {
+    st.vote = null; st.asked = {};
     st.stock = shuffle(R.newDeck());
     if (st.round === 1) for (var k = 0; k < 500 && !fairDeal(st.stock, st.n, st.starter); k++) shuffle(st.stock);
     st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; });
@@ -56,8 +60,38 @@
     st.events = [{ type: 'roundStart', starter: st.starter }, { type: 'rmDeal' }];
     st.seq++;
   }
+
+  /* ---------- "fresh" (فريش): until the first card is thrown, a player may ask for a new deal ----------
+     Everybody has to say yes. One no (or no answer in time) and the round goes on. Each player may ask once per deal. */
+  function canAsk(st, seat) { return st.phase === 'play' && st.lap === 0 && !st.vote && seat >= 0 && seat < st.n && !st.asked[seat]; }
+  function ask(st, seat) {
+    if (!canAsk(st, seat)) return false;
+    st.voteId = (st.voteId || 0) + 1; st.asked[seat] = 1;
+    st.vote = { id: st.voteId, by: seat, yes: st.players.map(function (_, i) { return i === seat; }) };
+    st.events = [{ type: 'rmAsk', seat: seat }]; st.seq++;
+    return true;
+  }
+  function answer(st, seat, id, yes) {
+    var v = st.vote;
+    if (!v || v.id !== id || !(seat >= 0 && seat < st.n) || v.yes[seat]) return false;
+    if (!yes) { st.vote = null; st.events = [{ type: 'rmRefuse', seat: seat }]; st.seq++; return true; }
+    v.yes[seat] = true;
+    if (v.yes.every(Boolean)) { deal(st); st.events.unshift({ type: 'rmRedeal' }); return true; }
+    st.events = [{ type: 'rmYes', seat: seat }]; st.seq++;
+    return true;
+  }
+  // time is over: whoever did not answer counts as no
+  function voteTimeout(st) {
+    if (!st.vote) return false;
+    var seat = st.vote.yes.indexOf(false);
+    st.vote = null; st.events = [{ type: 'rmRefuse', seat: seat, late: true }]; st.seq++;
+    return true;
+  }
+  // a computer player only refuses with a hand that can open right away (or when it has already opened)
+  function botAnswer(st, seat) { var p = st.players[seat]; return !p.opened && !solve(p.hand, { need: st.need }); }
+
   function newTurn(st) { st.tid = (st.tid || 0) + 1; // one number per turn: the turn clock does not restart at every step
-    st.step = 'draw'; st.took = null; st.tookFrom = -1; st.drawn = null;
+    st.step = 'draw'; st.took = null; st.tookFrom = -1; st.drawn = null; st.low = false;
     st.lap++; // turns played in this round: 0 to n - 1 = everybody's first turn
     st.noDisc = !CFG.FIRST_LAP_TAKE && st.lap < st.n; }
 
@@ -95,8 +129,28 @@
   }
   function without(hand, ids) { return hand.filter(function (id) { return ids.indexOf(id) < 0; }); }
 
+  // Can this hand be finished now, adding cards to the combinations of the table and throwing the last one? → the next move, or null
+  function finish(table, hand) {
+    var nodes = 0;
+    return (function go(tb, h) {
+      if (h.length === 1) return { type: 'throw', id: h[0] };
+      if (!h.length || h.length > 6) return null;
+      for (var k = 0; k < h.length; k++) for (var i = 0; i < tb.length; i++) for (var e = 0; e < 2; e++) {
+        if (++nodes > 4000) return null;
+        var end = e ? 'lo' : 'hi', x = R.extend(tb[i], [h[k]], end);
+        if (!x || x.back.length) continue;
+        var t2 = tb.slice(); t2[i] = x.meld;
+        if (go(t2, without(h, [h[k]]))) return { type: 'add', m: i, ids: [h[k]], end: end };
+      }
+      return null;
+    })(table, hand);
+  }
+  // "full" opening: below the highest one is allowed (never below 71) when the whole hand goes in this turn
+  function fullOpening(table, ms, rest) { return !!(CFG.FULL_OPEN_BELOW && R.opening(ms, CFG.OPEN).ok && finish(table.concat(ms), rest)); }
+  function mustFinish(st, hand) { return !!st.low && hand.length > 1 && !!finish(st.melds, hand); }
+
   function applyMove(st, seat, mv) {
-    if (st.phase !== 'play' || st.turn !== seat || !mv || typeof mv !== 'object') return false;
+    if (st.phase !== 'play' || st.vote || st.turn !== seat || !mv || typeof mv !== 'object') return false;
     var p = st.players[seat], ev = [], i, m;
 
     if (st.step === 'draw') {
@@ -130,9 +184,9 @@
       if (!own(p.hand, all) || (CFG.KEEP_LAST && all.length >= p.hand.length)) return false; // a card must stay for the end of the turn
       var ms = mv.melds.map(R.meld);
       if (ms.some(function (x) { return !x; })) return false;
-      var o = R.opening(ms, st.need);
-      if (!o.ok || (st.took && all.indexOf(st.took) < 0)) return false; // the taken card must be part of the opening
-      p.hand = without(p.hand, all); p.opened = true; p.openPts = o.points;
+      var o = R.opening(ms, st.need), low = !o.ok && fullOpening(st.melds, ms, without(p.hand, all));
+      if ((!o.ok && !low) || (st.took && all.indexOf(st.took) < 0)) return false; // the taken card must be part of the opening
+      p.hand = without(p.hand, all); p.opened = true; p.openPts = o.points; st.low = low;
       var first = st.melds.length;
       ms.forEach(function (x) { x.owner = seat; st.melds.push(x); });
       if (CFG.OPEN_ABOVE_LAST) st.need = Math.max(st.need, o.points + 1); // above the highest opening so far
@@ -154,6 +208,7 @@
       pushLog(st, { k: x.back.length ? 'joker' : 'add', seat: seat });
     } else if (mv.type === 'throw') {
       if (!own(p.hand, [mv.id]) || (st.took && !p.opened) || R.throwable(p.hand, st.took).indexOf(mv.id) < 0) return false;
+      if (mustFinish(st, p.hand)) return false; // opened below the others: they promised to get rid of everything
       p.hand = without(p.hand, [mv.id]); st.disc.push(mv.id); st.thrower = seat;
       ev.push({ type: 'rmThrow', seat: seat, card: mv.id });
       pushLog(st, { k: 'throw', seat: seat, card: mv.id });
@@ -169,8 +224,8 @@
     var end = st.phase === 'roundEnd' || st.phase === 'matchEnd';
     return {
       variant: 'rami', seq: st.seq, n: st.n, mySeat: seat, phase: st.phase, step: st.step, round: st.round, starter: st.starter, turn: st.turn,
-      tid: st.tid, need: st.need, target: CFG.TARGET, stock: st.stock.length, disc: st.disc.slice(-3), discCount: st.disc.length,
-      took: st.took, noDisc: st.noDisc, firstLap: st.lap < st.n, first: st.lap === 0, drawn: seat === st.turn ? st.drawn : null,
+      tid: st.tid, need: st.need, low: !!st.low, target: CFG.TARGET, stock: st.stock.length, disc: st.disc.slice(-3), discCount: st.disc.length,
+      took: st.took, noDisc: st.noDisc, firstLap: st.lap < st.n, first: st.lap === 0, fresh: canAsk(st, seat), vote: st.vote ? { id: st.vote.id, by: st.vote.by, yes: st.vote.yes.slice() } : null, drawn: seat === st.turn ? st.drawn : null,
       melds: st.melds.map(function (m) { return { kind: m.kind, suit: m.suit, lo: m.lo, rank: m.rank, owner: m.owner, cards: m.cards.slice() }; }),
       hand: seat >= 0 ? st.players[seat].hand.slice() : [],
       players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, openPts: p.openPts, total: p.total }; }),
@@ -311,13 +366,24 @@
     }
     return null;
   }
+  // below the highest opening, when it finishes the hand
+  function botFull(st, hand, must) {
+    var sol = CFG.FULL_OPEN_BELOW && st.need > CFG.OPEN ? solve(hand, { need: CFG.OPEN, must: must }) : null; if (!sol) return null;
+    var tries = [sol.melds];
+    sol.melds.forEach(function (g, i) { var s = shorter(g); if (s) { var o = sol.melds.slice(); o[i] = s; tries.push(o); } });
+    for (var k = 0; k < tries.length; k++) {
+      var used = [].concat.apply([], tries[k]);
+      if ((!must || used.indexOf(must) >= 0) && used.length < hand.length && fullOpening(st.melds, tries[k].map(R.meld), without(hand, used))) return tries[k];
+    }
+    return null;
+  }
   function botMove(st, seat, level) {
     var p = st.players[seat], top = st.disc[st.disc.length - 1], sol, i, x;
     if (st.step === 'draw') {
       var take = false;
       if (top && !st.noDisc && !(level === 'easy' && Math.random() < .5)) {
         var plus = p.hand.concat(top);
-        if (!p.opened) take = !!solve(plus, { need: st.need, must: top });
+        if (!p.opened) take = !!solve(plus, { need: st.need, must: top }) || !!botFull(st, plus, top);
         else {
           sol = solve(p.hand); var sol2 = solve(plus, { must: top });
           take = R.isJoker(top) || !!fits(st, top) || (sol2 && sol2.used > (sol ? sol.used : 0) + 1);
@@ -326,11 +392,12 @@
       return { type: 'draw', from: take ? 'disc' : 'stock' };
     }
     if (!p.opened) {
-      sol = botOpening(st, p.hand);
+      sol = botOpening(st, p.hand) || botFull(st, p.hand, st.took);
       if (sol) return { type: 'open', melds: sol };
       if (st.took) return { type: 'back' };
       return pickThrow(st, seat, level);
     }
+    if (st.low && (x = finish(st.melds, p.hand))) return x;
     sol = solve(p.hand);
     if (sol) {
       var lay = sol.melds.slice().sort(function (a, b) { return a.length - b.length; })[0]; // the longest one last: it can give a card
@@ -351,10 +418,12 @@
     var p = st.players[seat];
     if (st.step === 'draw') return { type: 'draw', from: 'stock' };
     if (st.took && !p.opened) return { type: 'back' };
+    if (mustFinish(st, p.hand)) return finish(st.melds, p.hand);
     var ok = R.throwable(p.hand, st.took);
     return { type: 'throw', id: ok.indexOf(st.drawn) >= 0 ? st.drawn : ok[ok.length - 1] };
   }
 
   window.Rami = { createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, autoMove: autoMove,
-    solve: solve, fits: fits, TURN_MS: CFG.TURN_MS };
+    ask: ask, answer: answer, voteTimeout: voteTimeout, botAnswer: botAnswer, VOTE_MS: CFG.VOTE_MS, FRESH_MS: CFG.FRESH_MS,
+    fullOpening: fullOpening, finish: finish, solve: solve, fits: fits, TURN_MS: CFG.TURN_MS };
 })();
