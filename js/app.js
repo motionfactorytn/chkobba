@@ -543,6 +543,28 @@
     show('game');
     solo.start();
   }
+  // "or enter a room code" under the create button, the same in every game (a code opens its room whatever the game)
+  function codeRowHtml() {
+    return '<div class="divider">' + t('or') + '</div>' +
+      '<div class="row"><input class="input code" data-code maxlength="5" autocomplete="off" spellcheck="false" placeholder="•••••" aria-label="' + t('roomCode') + '">' +
+      '<button class="btn" data-join>' + t('joinRoom') + '</button></div>';
+  }
+  function wireCodeRow(sh, nameIn, err) {
+    var codeIn = sh.querySelector('[data-code]'), btn = sh.querySelector('[data-join]');
+    if (!codeIn) return; // Discord: the voice channel is the room
+    codeIn.oninput = function () { codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    codeIn.onkeydown = function (e) { if (e.key === 'Enter') btn.click(); };
+    btn.onclick = function () {
+      Sfx.unlock();
+      var nm = nameIn.value.trim().slice(0, 16), code = codeIn.value.trim();
+      if (!nm) { nameIn.focus(); nameIn.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+      if (code.length !== 5) { codeIn.focus(); return; }
+      S.name = nm; save(); refreshMenu();
+      err.innerHTML = '<div class="spinner"></div>' + t('connecting');
+      joinRoom(code, function (k) { err.textContent = t(k); });
+    };
+  }
+
   // friends: create a -50 room (others join with the code as usual; the lobby tells them it is a -50 room)
   function openM50Friend() {
     var dcode = window.IN_DISCORD ? discordRoomCode() : null;
@@ -550,10 +572,11 @@
     var html = '<h2>' + t('m5Name') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="m5Name" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="m5Create">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
-      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="m5Err"></div>';
+      (dcode ? '' : codeRowHtml()) + '<div class="err" id="m5Err"></div>';
     Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#m5Name');
+        wireCodeRow(sh, nameIn, sh.querySelector('#m5Err'));
         sh.querySelector('#m5Create').onclick = function () {
           Sfx.unlock();
           var nm = nameIn.value.trim().slice(0, 16);
@@ -632,10 +655,11 @@
     var html = '<h2>' + t('cxName') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="cxName" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="cxCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
-      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="cxErr"></div>';
+      (dcode ? '' : codeRowHtml()) + '<div class="err" id="cxErr"></div>';
     Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#cxName');
+        wireCodeRow(sh, nameIn, sh.querySelector('#cxErr'));
         sh.querySelector('#cxCreate').onclick = function () {
           Sfx.unlock();
           var nm = nameIn.value.trim().slice(0, 16);
@@ -703,9 +727,10 @@
     Modal.open('<h2>' + t('rmName') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="rmNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="rmCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
-      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="rmErr"></div>', { cls: 'play-sheet',
+      (dcode ? '' : codeRowHtml()) + '<div class="err" id="rmErr"></div>', { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#rmNameIn');
+        wireCodeRow(sh, nameIn, sh.querySelector('#rmErr'));
         sh.querySelector('#rmCreate').onclick = function () {
           Sfx.unlock();
           var nm = nameIn.value.trim().slice(0, 16);
@@ -777,10 +802,11 @@
     var html = '<h2>' + t('bhName') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="bhNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="bhCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
-      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="bhErr"></div>';
+      (dcode ? '' : codeRowHtml()) + '<div class="err" id="bhErr"></div>';
     Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#bhNameIn');
+        wireCodeRow(sh, nameIn, sh.querySelector('#bhErr'));
         sh.querySelector('#bhCreate').onclick = function () {
           Sfx.unlock();
           var nm = nameIn.value.trim().slice(0, 16);
@@ -854,10 +880,11 @@
     var html = '<h2>' + t('unName') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="unNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="unCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
-      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="unErr"></div>';
+      (dcode ? '' : codeRowHtml()) + '<div class="err" id="unErr"></div>';
     Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#unNameIn');
+        wireCodeRow(sh, nameIn, sh.querySelector('#unErr'));
         sh.querySelector('#unCreate').onclick = function () {
           Sfx.unlock();
           var nm = nameIn.value.trim().slice(0, 16);
@@ -932,10 +959,11 @@
     var html = '<h2>' + t('blName') + ' · ' + t('m5Friends') + '</h2>' +
       '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="blNameIn" maxlength="16" value="' + esc(S.name) + '"></div>' +
       '<button class="btn green wide" id="blCreate">' + (dcode ? '🎧 ' + t('playChannel') : t('createRoom')) + '</button>' +
-      (dcode ? '' : '<p class="sheet-note">' + t('m5JoinNote') + '</p>') + '<div class="err" id="blErr"></div>';
+      (dcode ? '' : codeRowHtml()) + '<div class="err" id="blErr"></div>';
     Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
         var nameIn = sh.querySelector('#blNameIn');
+        wireCodeRow(sh, nameIn, sh.querySelector('#blErr'));
         sh.querySelector('#blCreate').onclick = function () {
           Sfx.unlock();
           var nm = nameIn.value.trim().slice(0, 16);
