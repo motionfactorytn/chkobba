@@ -49,7 +49,7 @@
     st.vote = null; st.asked = {};
     st.stock = shuffle(R.newDeck());
     if (st.round === 1) for (var k = 0; k < 500 && !fairDeal(st.stock, st.n, st.starter); k++) shuffle(st.stock);
-    st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; });
+    st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; p.pen = 0; });
     st.disc = []; // the first player throws the first card
     st.melds = []; st.need = CFG.OPEN; st.shuffles = 0; st.results = null; st.winners = null;
     st.phase = 'play'; st.turn = st.starter; st.thrower = -1;
@@ -101,8 +101,9 @@
     st.results = st.players.map(function (p, i) {
       var pts = closer < 0 || i === closer ? 0 : p.opened ? R.handPoints(p.hand) : CFG.NOT_OPENED;
       if (i === zalta) pts += CFG.ZALTA;
+      pts += p.pen || 0; // wrong throws of this round, also for the player who closes
       p.total += pts;
-      return { pts: pts, hand: p.hand.slice(), opened: p.opened, zalta: i === zalta, closer: i === closer };
+      return { pts: pts, hand: p.hand.slice(), opened: p.opened, zalta: i === zalta, pen: p.pen || 0, closer: i === closer };
     });
     ev.push({ type: 'rmClose', seat: closer, zalta: zalta });
     pushLog(st, closer < 0 ? { k: 'void' } : { k: 'close', seat: closer });
@@ -129,11 +130,18 @@
   }
   function without(hand, ids) { return hand.filter(function (id) { return ids.indexOf(id) < 0; }); }
 
-  // Can this hand be finished now, adding cards to the combinations of the table and throwing the last one? → the next move, or null
+  // an opened player may not throw a card that fits a combination of the table
+  function onTable(table, id) { return table.some(function (m) { return !!R.extend(m, [id]); }); }
+  function wrongThrow(st, seat, id) { return CFG.WRONG_THROW > 0 && st.players[seat].opened && onTable(st.melds, id); }
+
+  // Can this hand be finished now, adding cards to the combinations of the table and throwing the last one (or adding it too, when it fits)? → the next move, or null
   function finish(table, hand) {
     var nodes = 0;
     return (function go(tb, h) {
-      if (h.length === 1) return { type: 'throw', id: h[0] };
+      if (h.length === 1) {
+        if (CFG.WRONG_THROW > 0) for (var q = 0; q < tb.length; q++) if (R.extend(tb[q], h)) return { type: 'add', m: q, ids: h.slice(), end: 'hi' }; // in place of a joker: the joker is then the last card
+        return { type: 'throw', id: h[0] };
+      }
       if (!h.length || h.length > 6) return null;
       for (var k = 0; k < h.length; k++) for (var i = 0; i < tb.length; i++) for (var e = 0; e < 2; e++) {
         if (++nodes > 4000) return null;
@@ -209,6 +217,12 @@
     } else if (mv.type === 'throw') {
       if (!own(p.hand, [mv.id]) || (st.took && !p.opened) || R.throwable(p.hand, st.took).indexOf(mv.id) < 0) return false;
       if (mustFinish(st, p.hand)) return false; // opened below the others: they promised to get rid of everything
+      if (wrongThrow(st, seat, mv.id)) { // the card comes back, the turn goes on
+        p.pen = (p.pen || 0) + CFG.WRONG_THROW;
+        st.events = [{ type: 'rmWrong', seat: seat, card: mv.id, n: CFG.WRONG_THROW }]; st.seq++;
+        pushLog(st, { k: 'wrong', seat: seat, card: mv.id, n: CFG.WRONG_THROW });
+        return true;
+      }
       p.hand = without(p.hand, [mv.id]); st.disc.push(mv.id); st.thrower = seat;
       ev.push({ type: 'rmThrow', seat: seat, card: mv.id });
       pushLog(st, { k: 'throw', seat: seat, card: mv.id });
@@ -228,7 +242,7 @@
       took: st.took, noDisc: st.noDisc, firstLap: st.lap < st.n, first: st.lap === 0, fresh: canAsk(st, seat), vote: st.vote ? { id: st.vote.id, by: st.vote.by, yes: st.vote.yes.slice() } : null, drawn: seat === st.turn ? st.drawn : null,
       melds: st.melds.map(function (m) { return { kind: m.kind, suit: m.suit, lo: m.lo, rank: m.rank, owner: m.owner, cards: m.cards.slice() }; }),
       hand: seat >= 0 ? st.players[seat].hand.slice() : [],
-      players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, openPts: p.openPts, total: p.total }; }),
+      players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, openPts: p.openPts, pen: p.pen || 0, total: p.total }; }),
       results: end ? st.results : null, winners: st.winners ? st.winners.slice() : null, log: st.log.slice(-8),
       // a card from the pile is only known by the player who drew it
       events: (st.events || []).map(function (e) {
@@ -324,11 +338,13 @@
     });
     return n;
   }
+  function addMove(st, id) { for (var i = 0; i < st.melds.length; i++) if (R.extend(st.melds[i], [id])) return { type: 'add', m: i, ids: [id] }; return null; }
   function pickThrow(st, seat, level) {
-    var p = st.players[seat], ok = R.throwable(p.hand, st.took), sol = solve(p.hand), keep = sol ? [].concat.apply([], sol.melds) : [];
+    var p = st.players[seat], ok = R.throwable(p.hand, st.took), good = ok.filter(function (id) { return !wrongThrow(st, seat, id); }), sol = solve(p.hand), keep = sol ? [].concat.apply([], sol.melds) : [];
     var rivals = st.players.some(function (q, i) { return i !== seat && q.opened; });
+    if (!good.length) return addMove(st, ok[0]);
     var best = null, bs = Infinity;
-    ok.forEach(function (id) {
+    good.forEach(function (id) {
       var v = (keep.indexOf(id) >= 0 ? 60 : 0) + links(p.hand, id) * (level === 'easy' ? 1 : 4) - R.handValue(id) * (p.opened || st.melds.length ? 1 : .4);
       if (level !== 'easy' && rivals && !R.isJoker(id) && fits(st, id)) v += level === 'hard' ? 14 : 7; // the next player could use it
       v += Math.random() * (level === 'easy' ? 6 : .5);
@@ -419,7 +435,9 @@
     if (st.step === 'draw') return { type: 'draw', from: 'stock' };
     if (st.took && !p.opened) return { type: 'back' };
     if (mustFinish(st, p.hand)) return finish(st.melds, p.hand);
-    var ok = R.throwable(p.hand, st.took);
+    var ok = R.throwable(p.hand, st.took), all = ok;
+    ok = ok.filter(function (id) { return !wrongThrow(st, seat, id); }); // never a penalty for a turn played by the clock
+    if (!ok.length) return addMove(st, all[0]);
     return { type: 'throw', id: ok.indexOf(st.drawn) >= 0 ? st.drawn : ok[ok.length - 1] };
   }
 

@@ -335,6 +335,27 @@
       else if (id === 'crown') { [523, 659, 784, 1046, 1318].forEach(function (f, i) { tone(f, 0.3, 'triangle', 0.14, i * 0.08); }); tone(2093, 0.6, 'sine', 0.05, 0.4); }
     }
   };
+  /* Ouna has its own set (made here, no recording): bright arcade sounds, nothing shared with Chkobba. */
+  function run(notes, step, dur, type, vol, when) { notes.forEach(function (f, i) { tone(f, dur, type, vol, (when || 0) + i * step); }); }
+  var OUNA = {
+    play: function () { noise(0.03, 4200, 0.7, 0.5, 0, 'highpass'); noise(0.07, 1100, 0.9, 0.6, 0.006); tone(240, 0.09, 'sine', 0.3, 0, 90); },        // a card snaps on the pile
+    draw: function () { noise(0.1, 3200 + Math.random() * 900, 1.4, 0.5); tone(520, 0.05, 'triangle', 0.06, 0.02, 760); },                             // a card slides out
+    deal: function () { noise(0.05, 3800 + Math.random() * 1200, 1.6, 0.5); },
+    start: function () { run([392, 523, 659, 784], 0.07, 0.16, 'triangle', 0.16); },
+    turn: function () { run([988, 1319], 0.09, 0.16, 'triangle', 0.15); },                                                                             // your turn: ding-ding
+    call: function () { run([784, 1047], 0.1, 0.14, 'square', 0.09); [1319, 1568, 2093].forEach(function (f) { tone(f, 0.5, 'triangle', 0.12, 0.2); }); noise(0.3, 7000, 0.7, 0.2, 0.2, 'highpass'); }, // OUNA!
+    caught: function () { [0, 0.2].forEach(function (w) { tone(185, 0.16, 'sawtooth', 0.15, w); tone(196, 0.16, 'square', 0.08, w); }); },             // buzzer
+    skip: function () { tone(620, 0.13, 'square', 0.1, 0, 310); tone(310, 0.2, 'square', 0.1, 0.13, 150); noise(0.06, 900, 1, 0.6, 0.13); },          // blocked
+    reverse: function () { tone(440, 0.2, 'triangle', 0.2, 0, 1320); tone(1320, 0.24, 'triangle', 0.2, 0.2, 440); noise(0.4, 2600, 1.2, 0.25); },    // there and back
+    wild: function () { run([523, 659, 784, 1047, 1319], 0.065, 0.28, 'triangle', 0.14); tone(2093, 0.5, 'sine', 0.06, 0.33); },                      // one note per colour, then a sparkle
+    plus: function (n) { var k = Math.min(5, Math.max(2, n || 2)); for (var i = 0; i < k; i++) { tone(200 * Math.pow(1.19, i), 0.11, 'square', 0.1, i * 0.08); } tone(110, 0.4, 'sawtooth', 0.13, k * 0.08, 50); noise(0.2, 500, 0.7, 0.8, k * 0.08); }, // +2 +4 +5: that many hits, then a boom
+    out: function () { run([659, 784, 1047], 0.09, 0.24, 'triangle', 0.16); },
+    place: function () { run([523, 659, 784, 1047], 0.11, 0.26, 'triangle', 0.16); },
+    win: function () { run([523, 523, 523, 698, 880, 784, 880, 1047], 0.12, 0.22, 'square', 0.08); [1047, 1319, 1568].forEach(function (f) { tone(f, 0.9, 'triangle', 0.12, 0.98); }); noise(0.6, 6500, 0.6, 0.2, 0.98, 'highpass'); },
+    lose: function () { [466, 440, 415].forEach(function (f, i) { tone(f, 0.24, 'sawtooth', 0.15, i * 0.26); }); tone(392, 0.7, 'sawtooth', 0.15, 0.78, 294); }
+  };
+  Sfx.ouna = function (name, n) { if (OUNA[name]) OUNA[name](n); };
+
   window.Sfx = Sfx;
   window.Music = Music;
 })();

@@ -184,7 +184,7 @@
     for (var r in seats) {
       var se = seats[r], p = v.players[se.seat];
       se.plate.querySelector('.rm-count').innerHTML = '<b>' + p.count + '</b><small>' + p.total + '</small>'; // cards in the hand, then points so far
-      se.plate.querySelector('.rm-open').textContent = p.opened ? (p.openPts || R.CFG.OPEN) + ' ✓' : ''; // the points they opened with: the next opening must be higher
+      se.plate.querySelector('.rm-open').innerHTML = p.opened ? (p.openPts || R.CFG.OPEN) + ' ✓' + (p.pen ? ' <i>+' + p.pen + '</i>' : '') : ''; // the points they opened with: the next opening must be higher
       se.root.classList.toggle('turn', v.phase === 'play' && v.turn === se.seat);
       se.root.classList.toggle('rm-opened', p.opened);
     }
@@ -247,7 +247,7 @@
   function logLine(e) {
     var nm = '<b>' + esc(e.seat >= 0 ? nameOf(e.seat) : '') + '</b>', my = e.seat === cur.mySeat ? 'Me' : '';
     var c = e.card ? '<bdi>' + (R.isJoker(e.card) ? '★' : lbl(R.rankOf(e.card)) + SYM[R.suitOf(e.card)]) + '</bdi>' : '';
-    var ic = { start: '▶', draw: '🂠', take: '👉', open: '🔓', meld: '🃏', add: '➕', joker: '★', throw: '⬇', close: '🏆', zalta: '💥', shuffle: '⟳', void: '🤝' }[e.k] || '';
+    var ic = { start: '▶', draw: '🂠', take: '👉', open: '🔓', meld: '🃏', add: '➕', joker: '★', throw: '⬇', close: '🏆', zalta: '💥', wrong: '❌', shuffle: '⟳', void: '🤝' }[e.k] || '';
     return ic + ' ' + t('rmLog_' + e.k + my, { name: nm, card: c, n: e.n });
   }
   function renderLog(v) { var el = $('rmLog'); if (el) el.innerHTML = (v.log || []).slice(-4).map(function (e) { return '<div>' + logLine(e) + '</div>'; }).join(''); }
@@ -486,6 +486,14 @@
     if (out) Sfx.play(); else Sfx.deal(0);
     await glide(g, dst, 420); g.remove();
   }
+  // a card that had to be laid on the table: it goes to the thrown cards and comes back
+  async function wrongFlight(e) {
+    var pile = pileRect('rmDisc'), src = seatRect(e.seat, e.card); if (!pile) return;
+    var el = e.seat === cur.mySeat && document.querySelector('#myHand [data-cid="' + e.card + '"]'); if (el) el.style.visibility = 'hidden';
+    var g = ghost(e.card, src, 70); Sfx.play();
+    await glide(g, pile, 420); g.classList.add('rm-bad'); Sfx.slap(); await wait(650);
+    await glide(g, src, 420); g.remove();
+  }
   // cards laid on the table: they fly to their exact place
   async function layFlight(e, src) {
     var first = e.type === 'rmOpen' ? e.first : e.m, n = e.n || 1, els = [];
@@ -521,6 +529,7 @@
     if (!quiet && !start) for (var i = 0; i < ev.length; i++) {
       var e = ev[i];
       if (e.type === 'rmDraw' || e.type === 'rmThrow' || e.type === 'rmBack') await cardFlight(e);
+      if (e.type === 'rmWrong') await wrongFlight(e);
       if (e.ids) e.ids.forEach(function (id) { src[id] = seatRect(e.seat, id); });
       if (!live()) return;
     }
@@ -540,6 +549,10 @@
       e = ev[i];
       if (e.type === 'rmOpen' && !first) banner('🔓 ' + t(e.seat === v.mySeat ? 'rmOpenedMe' : 'rmOpened', { name: nameOf(e.seat), n: e.points }));
       if (e.type === 'rmRefuse' && !first) App.toast(t(e.late ? 'rmFreshLate' : e.seat === v.mySeat ? 'rmFreshNoMe' : 'rmFreshNo', { name: nameOf(e.seat) }));
+      if (e.type === 'rmWrong' && !first) {
+        banner('❌ ' + t(e.seat === v.mySeat ? 'rmWrongMe' : 'rmWrong', { name: nameOf(e.seat), n: e.n }));
+        if (e.seat === v.mySeat) setTimeout(function () { if (live()) App.toast(t('rmWrongWhy')); }, 1500); // after the banner, not over it
+      }
       if (e.type === 'rmShuffle' && !first) banner('⟳ ' + t('rmLog_shuffle'));
       if (e.ids && !quiet) await layFlight(e, src);
       if (e.back && e.back.length && !first) banner('★ ' + t(e.seat === v.mySeat ? 'rmJokerMe' : 'rmJoker', { name: nameOf(e.seat) }));
@@ -566,7 +579,7 @@
       var tag = r.closer ? '🏆 ' + t('rmTagClose') : closer < 0 ? '' : !r.opened ? '🔒 ' + t('rmTagNot') : '';
       return '<div class="rm-rrow' + (i === my ? ' me' : '') + ((end ? i === W : r.closer) ? ' top' : '') + '" style="--d:' + (.1 + k * .1) + 's">' +
         '<span class="rm-rav" style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' + avatarInner(p) + '</span>' +
-        '<div class="rm-rmid"><b>' + esc(nameOf(i)) + '</b><small>' + tag + (r.zalta ? ' 💥 ' + t('rmTagZalta', { n: R.CFG.ZALTA }) : '') + '</small>' +
+        '<div class="rm-rmid"><b>' + esc(nameOf(i)) + '</b><small>' + tag + (r.zalta ? ' 💥 ' + t('rmTagZalta', { n: R.CFG.ZALTA }) : '') + (r.pen ? ' ❌ ' + t('rmTagWrong', { n: r.pen }) : '') + '</small>' +
         '<div class="rm-rcards">' + r.hand.map(function (id) { return '<span class="card">' + cardIn(id) + '</span>'; }).join('') + '</div></div>' +
         '<span class="rm-rpts" dir="ltr">+' + r.pts + '</span><span class="rm-rtot" dir="ltr">' + p.total + '</span></div>';
     }).join('');

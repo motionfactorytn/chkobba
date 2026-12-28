@@ -330,7 +330,7 @@
     if (!to || !from) return;
     if (e.seat === cur.mySeat) { var el = document.querySelector('#myHand [data-cid="' + e.card + '"]'); if (el) { from = rectOf(el); el.style.visibility = 'hidden'; } }
     var g = ghost(Cards.ouna(e.card), from, 70);
-    Sfx.play();
+    setTimeout(function () { if (active()) Sfx.ouna('play'); }, 300); // as the card lands
     await glide(g, to, 380, 0);
     setTimeout(function () { g.remove(); }, 40);
   }
@@ -339,7 +339,7 @@
     var all = [];
     for (var i = 0; i < n && active(); i++) {
       var g = ghost(Cards.back, from, 60 + i);
-      if (i < 6) Sfx.deal(0);
+      if (i < 6) Sfx.ouna('draw');
       all.push(glide(g, to, 380, 6).then((function (x) { return function () { x.remove(); }; })(g)));
       await wait(e.n > 1 ? 85 : 0);
     }
@@ -352,7 +352,7 @@
       var to = seatRect(seat);
       if (to) {
         var g = ghost(Cards.back, from, 50 + k);
-        if (k % 3 === 0) Sfx.deal(0);
+        if (k % 2 === 0) Sfx.ouna('deal');
         all.push(glide(g, { left: to.left + (Math.random() * 10 - 5), top: to.top + (Math.random() * 8 - 4), width: to.width, height: to.height }, 340, Math.random() * 16 - 8).then((function (x) { return function () { x.remove(); }; })(g)));
       }
       seat = (seat + 1) % v.n;
@@ -408,7 +408,7 @@
     if (fresh) {
       $('game').classList.add('un-dealing');
       render(v);
-      Sfx.whoosh();
+      Sfx.ouna('start');
       var dl = ev.filter(function (e) { return e.type === 'unDeal'; })[0];
       if (dl && !document.hidden) await dealAnim(v, dl);
       $('game').classList.remove('un-dealing');
@@ -418,24 +418,25 @@
     render(v);
     if (!again) ev.forEach(function (e) {
       var me = e.seat === v.mySeat, nm = { name: nameOf(e.seat), n: e.n };
-      if (e.type === 'unCall') { shout(e.seat); Sfx.haya(); }
-      if (e.type === 'unCaught') { banner('🫢 ' + t(me ? 'unCaughtMe' : 'unCaught', nm)); Sfx.laugh(); }
-      if (e.type === 'unSkip') { banner('⛔ ' + t(me ? 'unSkipMe' : 'unSkip', nm)); if (me) Sfx.pop(); }
-      if (e.type === 'unReverse') banner('🔄 ' + t('unReverse'));
+      if (e.type === 'unCall') { shout(e.seat); Sfx.ouna('call'); }
+      if (e.type === 'unCaught') { banner('🫢 ' + t(me ? 'unCaughtMe' : 'unCaught', nm)); Sfx.ouna('caught'); }
+      if (e.type === 'unSkip') { banner('⛔ ' + t(me ? 'unSkipMe' : 'unSkip', nm)); Sfx.ouna('skip'); }
+      if (e.type === 'unReverse') { banner('🔄 ' + t('unReverse')); Sfx.ouna('reverse'); }
+      if (e.type === 'unPend') { var pl = ev.filter(function (x) { return x.type === 'unPlay'; })[0]; Sfx.ouna('plus', pl ? +pl.card.charAt(2) || 2 : 2); }
       if (e.type === 'unDraw' && e.forced && !ev.some(function (x) { return x.type === 'unCaught'; })) { banner(t(me ? 'unTookMe' : 'unTook', nm)); }
-      if (e.type === 'unPlay' && e.wild) banner('🎨 ' + colName(e.color));
-      if (e.type === 'unOut' && v.phase !== 'matchEnd') { banner((MEDAL[e.place - 1] || '✅') + ' ' + t(me ? 'unOutMe' : 'unOut', nm)); if (me) Sfx.reward(); else Sfx.coin(); }
+      if (e.type === 'unPlay' && e.wild) { banner('🎨 ' + colName(e.color)); if (!ev.some(function (x) { return x.type === 'unPend'; })) Sfx.ouna('wild'); }
+      if (e.type === 'unOut' && v.phase !== 'matchEnd') { banner((MEDAL[e.place - 1] || '✅') + ' ' + t(me ? 'unOutMe' : 'unOut', nm)); Sfx.ouna('out'); }
       if (e.type === 'unEmpty') banner(t('unLog_empty'));
     });
     if (v.phase === 'matchEnd') { await wait(again ? 0 : 900); if (live()) showResult(v); }
-    else if (v.phase === 'play' && v.turn === v.mySeat && !again) Sfx.turn();
+    else if (v.phase === 'play' && v.turn === v.mySeat && !again) setTimeout(function () { if (active() && cur === v) Sfx.ouna('turn'); }, ev.some(function (e) { return /unCall|unCaught|unSkip|unReverse|unPend|unOut/.test(e.type) || (e.type === 'unPlay' && e.wild); }) ? 650 : 0); // after the card's own sound
   }
 
   /* ---------- result ---------- */
   var paidSeq = -1, doneSeq = -1;
   function showResult(v) {
     var me = v.mySeat, order = (v.winners || []).concat(v.loser >= 0 ? [v.loser] : []), place = order.indexOf(me);
-    if (doneSeq !== v.seq) { if (place === 0) Sfx.win(); else if (place === order.length - 1) Sfx.lose(); else Sfx.reward(); }
+    if (doneSeq !== v.seq) { Sfx.ouna(place === 0 ? 'win' : place === order.length - 1 ? 'lose' : 'place'); }
     var list = order.map(function (i, k) {
       var p = v.players[i], col = AVATAR_COLORS[i % AVATAR_COLORS.length];
       return '<div class="un-rrow p' + (k + 1) + (i === me ? ' me' : '') + '" style="--d:' + (0.12 + k * 0.1) + 's"><span class="un-rpl">' + (MEDAL[k] || k + 1) + '</span>' +

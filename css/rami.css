@@ -16,6 +16,9 @@
 .rm-count small { font-weight: 900; font-size: 10px; color: #ffe27a; }
 .rm-open { position: absolute; z-index: 5; left: 50%; top: -9px; transform: translateX(-50%); padding: 1px 7px; border-radius: 99px; background: #2f9a22; color: #fff; font-weight: 900; font-size: 11px; white-space: nowrap; direction: ltr; box-shadow: 0 0 0 2px #c9ff9a; }
 .rm-open:empty { display: none; }
+.rm-open i { font-style: normal; margin-left: 3px; padding: 0 4px; border-radius: 99px; background: #d3222a; }
+@media (orientation: portrait) { .rm-bottom .rm-open { left: auto; right: -4px; transform: none; } }
+.rm-ghost.rm-bad { box-shadow: 0 0 0 4px #ff3b30, 0 0 22px 6px rgba(255, 59, 48, .75); border-radius: 8px; }
 #game.mode-rami .seat { gap: 2px; }
 #game.mode-rami .seat.rm-top { top: calc(14px + var(--safe-t)); }
 #game.mode-rami .seat.rm-bottom { right: 12px; bottom: calc(10px + var(--safe-b)); z-index: 6; }
