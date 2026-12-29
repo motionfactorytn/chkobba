@@ -190,3 +190,5 @@
 .rm-vtime { height: 6px; margin-top: 12px; border-radius: 6px; background: rgba(0, 0, 0, .3); overflow: hidden; }
 .rm-vtime b { display: block; height: 100%; border-radius: 6px; background: #ffe27a; animation: rmVtime linear both; }
 @keyframes rmVtime { from { width: var(--from); } to { width: 0; } }
+/* a player who has finished the round keeps the medal and waits */
+#game.mode-rami .seat.rm-out .pavatar { opacity: .55; filter: saturate(.6); }

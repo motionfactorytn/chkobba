@@ -145,7 +145,7 @@
     [4, -1, 4, 5, 6, -1, 5, 4, 3, -1, 4, 3, 2, -1, -1, -1, 2, -1, 3, 2, 1, -1, 2, 1, 0, -1, 1, -1, 0, -1, -1, -1]
   ];
   var STEP = 60 / 100 / 2; // eighth notes at 100 bpm
-  var mus = { want: false, quiet: false, match: false, running: false, timer: 0, step: 0, next: 0 };
+  var mus = { tune: 'menu', want: false, quiet: false, match: false, running: false, timer: 0, step: 0, next: 0 };
 
   function pluck(freq, t) {
     var c = ctx, o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
@@ -185,8 +185,47 @@
     if (i % 8 === 0) bass(73.42, t);
     if (i % 8 === 4) bass(110, t);
   }
+  /* ---------- OUNA: its own match music, a quick cheerful funk tune (our own composition, 16th notes at 112 bpm) ---------- */
+  var FUNK = 60 / 112 / 4;
+  function noteHz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function funkTone(type, freq, t, len, vol, cut, end) { // one short note with a filter that closes
+    var c = ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(end || cut / 3, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(f); f.connect(g); g.connect(musicBus); o.start(t); o.stop(t + len + 0.03);
+  }
+  var _ = -1;
+  var F_BASS = [0, _, _, 0, _, _, 12, _, 0, _, _, 10, _, 7, 10, _], F_BASS2 = [0, _, 0, _, 12, _, 0, _, 7, _, 0, _, 10, _, 12, _];
+  var F_CLAV = [0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+  // the root of each bar and its chord (steps above the root)
+  var F_A = [[36, [16, 22, 24]], [36, [16, 22, 24]], [41, [16, 21, 27]], [43, [16, 22, 26]]], F_B = [[45, [12, 15, 19]], [41, [12, 16, 19]], [36, [16, 19, 24]], [43, [12, 17, 22]]];
+  // the tunes, 4 bars each (midi notes)
+  var F_M1 = [72, _, _, 76, _, 79, _, 76, _, _, 81, _, 79, _, _, _, _, _, 79, _, 76, _, 74, _, 72, _, 74, 76, _, _, _, _,
+              77, _, _, 81, _, 84, _, 81, _, _, 79, _, 77, _, _, _, 79, _, 79, _, 77, _, 74, _, 71, _, 74, _, 67, _, _, _];
+  var F_M2 = [84, _, _, _, 83, _, 81, _, _, _, 76, _, 81, _, _, _, 81, _, _, _, 79, _, 77, _, _, _, 72, _, 77, _, _, _,
+              76, _, 79, _, 84, _, _, 79, _, _, 76, _, 72, _, _, _, 74, _, 74, 74, _, _, 77, _, 79, _, _, _, 83, _, _, _];
+  function funkStep(i, t) {
+    var bar = Math.floor(i / 16), s = i % 16, part = Math.floor(bar / 4) % 6, b = bar % 4; // parts: A A B A break B
+    var isB = part === 2 || part === 5, brk = part === 4, ch = (isB ? F_B : F_A)[b];
+    if (s % 2) t += FUNK * 0.16; // a little swing
+    if (s === 0 || s === 8 || (s === 11 && b % 2) || (isB && s === 6)) drum('D', t);
+    if (s === 4 || s === 12) { drum('T', t); drum('T', t + 0.012); }
+    if (s % 2 === 0 ? !brk || s % 4 === 2 : b === 3) drum('k', t);
+    if (brk && b === 3 && s > 11) drum('T', t); // a small roll before the tune comes back
+    var n = (isB ? F_BASS2 : F_BASS)[s];
+    if (n >= 0) funkTone('sawtooth', noteHz(ch[0] + n), t, 0.2, 0.3, 900, 160);
+    if (F_CLAV[s] && !(brk && b < 2)) ch[1].forEach(function (x) { funkTone('square', noteHz(ch[0] + 12 + x), t, 0.09, 0.045, 2600, 700); });
+    if (!brk) {
+      var m = (isB ? F_M2 : F_M1)[b * 16 + s];
+      if (m >= 0) { funkTone('triangle', noteHz(m), t, isB ? 0.34 : 0.22, 0.24, 5000, 1500); funkTone('square', noteHz(m + (part === 3 ? 12 : 0)), t, 0.14, 0.05, 3500, 900); }
+    } else if (s === 0 || s === 3 || s === 6) [12, 16, 19].forEach(function (x) { funkTone('sawtooth', noteHz(ch[0] + 24 + x), t, 0.13, 0.06, 3200, 900); });
+  }
   function tick() {
-    while (mus.next < ctx.currentTime + 0.25) { scheduleStep(mus.step++, mus.next); mus.next += STEP; }
+    while (mus.next < ctx.currentTime + 0.25) {
+      if (mus.tune === 'ouna') { funkStep(mus.step++, mus.next); mus.next += FUNK; }
+      else { scheduleStep(mus.step++, mus.next); mus.next += STEP; }
+    }
   }
 
   /* ---------- match music: during a match one of the songs plays instead of the menu loop ---------- */
@@ -214,20 +253,23 @@
     // quiet = a player-chosen song is playing instead
     quiet: function (v) { mus.quiet = !!v; Music.sync(); },
     // a match starts / ends: a new random song each match, back to the menu loop afterwards
+    // match('ouna'): that game's own tune instead of a song
     match: function (v) {
+      var tune = v === 'ouna' ? 'ouna' : 'menu';
+      if (tune !== mus.tune) { mus.tune = tune; mus.step = 0; }
       v = !!v;
-      if (v && !mus.match) pickSong();
+      if (v && !mus.match && tune !== 'ouna') pickSong();
       mus.match = v;
       if (!v && song.el) { song.el.pause(); }
       Music.sync();
     },
-    nextSong: function () { if (mus.match) { pickSong(); Music.sync(); } },
+    nextSong: function () { if (mus.match && mus.tune !== 'ouna') { pickSong(); Music.sync(); } },
     sync: function () {
-      var songOn = mus.match && mus.want && !mus.quiet && enabled;
+      var songOn = mus.match && mus.tune !== 'ouna' && mus.want && !mus.quiet && enabled;
       if (song.el) { if (songOn) { if (song.el.paused) playSong(); } else if (!song.el.paused) song.el.pause(); }
       else if (songOn) playSong();
       if (!ctx) return;
-      var on = mus.want && !mus.quiet && enabled && !mus.match;
+      var on = mus.want && !mus.quiet && enabled && (!mus.match || mus.tune === 'ouna');
       if (on && !mus.running) {
         mus.running = true; mus.step = 0; mus.next = ctx.currentTime + 0.1;
         musicBus.gain.cancelScheduledValues(ctx.currentTime);

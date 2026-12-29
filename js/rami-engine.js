@@ -49,7 +49,7 @@
     st.vote = null; st.asked = {};
     st.stock = shuffle(R.newDeck());
     if (st.round === 1) for (var k = 0; k < 500 && !fairDeal(st.stock, st.n, st.starter); k++) shuffle(st.stock);
-    st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; p.pen = 0; });
+    st.players.forEach(function (p) { p.hand = st.stock.splice(0, CFG.HAND); p.opened = false; p.openPts = 0; p.pen = 0; p.zal = 0; p.place = 0; });
     st.disc = []; // the first player throws the first card
     st.melds = []; st.need = CFG.OPEN; st.shuffles = 0; st.results = null; st.winners = null;
     st.phase = 'play'; st.turn = st.starter; st.thrower = -1;
@@ -96,18 +96,30 @@
     st.noDisc = !CFG.FIRST_LAP_TAKE && st.lap < st.n; }
 
   /* ---------- end of a round / match ---------- */
-  function endRound(st, closer, ev) {
-    var zalta = closer >= 0 && st.took && st.tookFrom >= 0 && st.tookFrom !== closer ? st.tookFrom : -1;
-    st.results = st.players.map(function (p, i) {
-      var pts = closer < 0 || i === closer ? 0 : p.opened ? R.handPoints(p.hand) : CFG.NOT_OPENED;
-      if (i === zalta) pts += CFG.ZALTA;
-      pts += p.pen || 0; // wrong throws of this round, also for the player who closes
+  function alive(st) { return st.players.filter(function (p) { return !p.place; }).length; }
+  function nextSeat(st, seat) { do { seat = (seat + 1) % st.n; } while (st.players[seat].place); return seat; }
+  // a player got rid of all their cards: they take the next place and the others go on, until only one is left
+  function goOut(st, seat, ev, thrown) {
+    var p = st.players[seat], z = st.took && st.tookFrom >= 0 && st.tookFrom !== seat && !st.players[st.tookFrom].place ? st.tookFrom : -1;
+    p.place = st.n - alive(st) + 1;
+    if (z >= 0) st.players[z].zal += CFG.ZALTA;
+    ev.push({ type: 'rmOut', seat: seat, place: p.place, zalta: z });
+    pushLog(st, { k: 'close', seat: seat });
+    if (z >= 0) pushLog(st, { k: 'zalta', seat: z });
+    if (alive(st) <= 1) { endRound(st, seat, ev); return; }
+    if (!thrown) st.thrower = -1; // the card on top was not thrown just now: no zalta with it
+    st.turn = nextSeat(st, seat); newTurn(st);
+  }
+  function endRound(st, closer, ev) { // closer -1: no cards left to draw
+    var none = st.players.every(function (p) { return !p.place; });
+    st.results = st.players.map(function (p) {
+      var pts = none || p.place ? 0 : p.opened ? R.handPoints(p.hand) : CFG.NOT_OPENED;
+      pts += (p.zal || 0) + (p.pen || 0); // also for a player who finished
       p.total += pts;
-      return { pts: pts, hand: p.hand.slice(), opened: p.opened, zalta: i === zalta, pen: p.pen || 0, closer: i === closer };
+      return { pts: pts, hand: p.hand.slice(), opened: p.opened, zalta: p.zal > 0, zal: p.zal || 0, pen: p.pen || 0, closer: p.place === 1, place: p.place };
     });
-    ev.push({ type: 'rmClose', seat: closer, zalta: zalta });
-    pushLog(st, closer < 0 ? { k: 'void' } : { k: 'close', seat: closer });
-    if (zalta >= 0) pushLog(st, { k: 'zalta', seat: zalta });
+    ev.push({ type: 'rmClose', seat: closer, zalta: -1 });
+    if (closer < 0) pushLog(st, { k: 'void' });
     var tot = st.players.map(function (p) { return p.total; }), min = Math.min.apply(null, tot);
     var best = tot.map(function (_, i) { return i; }).filter(function (i) { return tot[i] === min; });
     // somebody reached the limit: the lowest total wins (two players equal: one more round)
@@ -130,9 +142,14 @@
   }
   function without(hand, ids) { return hand.filter(function (id) { return ids.indexOf(id) < 0; }); }
 
-  // an opened player may not throw a card that fits a combination of the table
+  // nobody may throw a card that fits a combination of the table. A player who has not opened cannot lay it either: when every
+  // card they may throw fits, they throw one without a penalty.
   function onTable(table, id) { return table.some(function (m) { return !!R.extend(m, [id]); }); }
-  function wrongThrow(st, seat, id) { return CFG.WRONG_THROW > 0 && st.players[seat].opened && onTable(st.melds, id); }
+  function wrongThrow(st, seat, id) {
+    var p = st.players[seat];
+    if (!(CFG.WRONG_THROW > 0) || !onTable(st.melds, id)) return false;
+    return p.opened || R.throwable(p.hand, st.took).some(function (x) { return !onTable(st.melds, x); });
+  }
 
   // Can this hand be finished now, adding cards to the combinations of the table and throwing the last one (or adding it too, when it fits)? → the next move, or null
   function finish(table, hand) {
@@ -226,10 +243,10 @@
       p.hand = without(p.hand, [mv.id]); st.disc.push(mv.id); st.thrower = seat;
       ev.push({ type: 'rmThrow', seat: seat, card: mv.id });
       pushLog(st, { k: 'throw', seat: seat, card: mv.id });
-      if (p.hand.length) { st.turn = (seat + 1) % st.n; newTurn(st); }
+      if (p.hand.length) { st.turn = nextSeat(st, seat); newTurn(st); }
     } else return false;
 
-    if (!p.hand.length) endRound(st, seat, ev);
+    if (!p.hand.length) goOut(st, seat, ev, mv.type === 'throw');
     st.events = ev; st.seq++;
     return true;
   }
@@ -242,7 +259,7 @@
       took: st.took, noDisc: st.noDisc, firstLap: st.lap < st.n, first: st.lap === 0, fresh: canAsk(st, seat), vote: st.vote ? { id: st.vote.id, by: st.vote.by, yes: st.vote.yes.slice() } : null, drawn: seat === st.turn ? st.drawn : null,
       melds: st.melds.map(function (m) { return { kind: m.kind, suit: m.suit, lo: m.lo, rank: m.rank, owner: m.owner, cards: m.cards.slice() }; }),
       hand: seat >= 0 ? st.players[seat].hand.slice() : [],
-      players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, openPts: p.openPts, pen: p.pen || 0, total: p.total }; }),
+      players: st.players.map(function (p) { return { name: p.name, kind: p.kind, uid: p.uid || null, av: p.av || '', count: p.hand.length, opened: p.opened, openPts: p.openPts, pen: p.pen || 0, place: p.place || 0, total: p.total }; }),
       results: end ? st.results : null, winners: st.winners ? st.winners.slice() : null, log: st.log.slice(-8),
       // a card from the pile is only known by the player who drew it
       events: (st.events || []).map(function (e) {
@@ -425,7 +442,7 @@
     var nat = p.hand.filter(function (id) { return !R.isJoker(id); }), jok = p.hand.filter(R.isJoker);
     for (i = 0; i < nat.length; i++) if ((x = fits(st, nat[i]))) return { type: 'add', m: x.m, ids: [nat[i]] };
     // a joker goes to the table when it helps to finish, or when somebody else is about to
-    var hurry = st.players.some(function (q, k) { return k !== seat && q.hand.length <= 3; });
+    var hurry = st.players.some(function (q, k) { return k !== seat && !q.place && q.hand.length <= 3; });
     if (jok.length && (nat.length <= 1 || hurry)) for (i = 0; i < st.melds.length; i++) if (R.extend(st.melds[i], [jok[0]])) return { type: 'add', m: i, ids: [jok[0]] };
     return pickThrow(st, seat, level);
   }
@@ -441,7 +458,20 @@
     return { type: 'throw', id: ok.indexOf(st.drawn) >= 0 ? st.drawn : ok[ok.length - 1] };
   }
 
-  window.Rami = { createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, autoMove: autoMove,
+  // every real player has finished: the computers play the rest at once (the host does not make anybody watch it)
+  function skipToEnd(st, level) {
+    if (st.phase !== 'play' || st.vote || st.players.some(function (p) { return p.kind !== 'bot' && !p.place; }) || !st.players.some(function (p) { return p.kind !== 'bot'; })) return false;
+    var keep = [];
+    for (var i = 0; i < 6000 && st.phase === 'play'; i++) {
+      if (!applyMove(st, st.turn, botMove(st, st.turn, level))) return i > 0;
+      st.events.forEach(function (e) { if (e.type === 'rmOut' || e.type === 'rmClose') keep.push(e); });
+    }
+    st.events = keep;
+    return true;
+  }
+  function onlyBots(st) { return st.phase === 'play' && st.players.some(function (p) { return p.kind !== 'bot'; }) && st.players.every(function (p) { return p.kind === 'bot' || p.place; }); }
+
+  window.Rami = { skipToEnd: skipToEnd, onlyBots: onlyBots, createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, autoMove: autoMove,
     ask: ask, answer: answer, voteTimeout: voteTimeout, botAnswer: botAnswer, VOTE_MS: CFG.VOTE_MS, FRESH_MS: CFG.FRESH_MS,
     fullOpening: fullOpening, finish: finish, solve: solve, fits: fits, TURN_MS: CFG.TURN_MS };
 })();

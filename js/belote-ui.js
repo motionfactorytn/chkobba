@@ -79,12 +79,34 @@
   /* ---------- render ---------- */
   function myTurn() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !waiting && !window.SPECTATING; }
   function bidding(v) { return v.phase === 'play' && v.stage !== 'cards'; }
+  var SIGN = { h: '♥', d: '♦', c: '♣', s: '♠' };
+  function bidText(b) { return (b.v === 250 ? t('blCapotBid') : b.v) + ' ' + SIGN[b.suit] + '\uFE0E'; }
+  function saidText(b) { return !b ? '' : b === 'pass' ? t('blPass') : b === 'contre' ? t('blContre') : b === 'sur' ? t('blSur') : b.v ? bidText(b) : ''; }
+  function bidLabel(v) { return v === 250 ? t('blCapotBid') : v; }
+  var bidV = 80, bidSeq = -1;
+  // COINCHE: the bid on the table, and when it is my turn: the points, then one tap on a suit
+  function coincheHtml(v, mine) {
+    var b = v.bid, h = '<div class="bl-bid bl-co"><div class="bl-now' + (b ? ' on' : '') + '">' + (b ? '<small>' + esc(nameOf(b.seat)) + '</small><b><i dir="ltr">' + bidLabel(b.v) + '</i> ' + suitChip(b.suit) + (b.m > 1 ? ' <em dir="ltr">×' + b.m + '</em>' : '') + '</b>' : '<small>' + t('blNoBid') + '</small>') + '</div>';
+    if (mine && !window.SPECTATING) {
+      if (v.stage === 'sur') h += '<div class="bl-act"><span class="bl-ask">' + t('blAskSur') + '</span><span class="bl-pair"><button type="button" class="bl-btn bl-contre" data-bl="sur">' + t('blSur') + ' <i dir="ltr">×4</i></button><button type="button" class="bl-btn bl-pass" data-bl="pass">' + t('blPass') + '</button></span></div>';
+      else {
+        if (bidSeq !== v.seq) { bidSeq = v.seq; bidV = v.minBid; }
+        var can = !b || b.v < 250;
+        h += '<div class="bl-act"><span class="bl-ask">' + t(can ? 'blAskBid' : 'blAskLast') + '</span>' +
+          (can ? '<span class="bl-step"><button type="button" class="bl-btn bl-pm" data-bl="less"' + (bidV <= v.minBid ? ' disabled' : '') + ' aria-label="-">−</button><b id="blVal" dir="ltr">' + bidLabel(bidV) + '</b><button type="button" class="bl-btn bl-pm" data-bl="more"' + (bidV >= 250 ? ' disabled' : '') + ' aria-label="+">+</button></span>' +
+            '<span class="bl-suits">' + Belote.SUITS.map(function (s) { return '<button type="button" class="bl-btn bl-sbtn" data-bl="bid" data-s="' + s + '" aria-label="' + esc(t('blS_' + s)) + '">' + suitSvg(s) + '</button>'; }).join('') + '</span>' : '') +
+          '<span class="bl-pair"><button type="button" class="bl-btn bl-pass" data-bl="pass">' + t('blPass') + '</button>' + (v.contre ? '<button type="button" class="bl-btn bl-contre" data-bl="contre">' + t('blContre') + ' <i dir="ltr">×2</i></button>' : '') + '</span></div>';
+      }
+    }
+    return h + '</div>';
+  }
   function cardImg(id) { return '<img alt="" src="' + Cards.belote(id) + '">'; }
 
   function render(v) {
     sizeCards();
     var mine = v.phase === 'play' && v.turn === v.mySeat && !waiting, cw = cssPx('--cw', 60), bid = bidding(v), me = v.mySeat % 2, html = '';
-    if (bid) {
+    if (bid && v.rule === 'coinche') html = coincheHtml(v, mine);
+    else if (bid) {
       html = '<div class="bl-bid"><div class="bl-upwrap"><div class="card bl-stock"><img alt="" src="' + Cards.back + '"></div><div class="card bl-up" id="blUp">' + cardImg(v.up) + '</div></div>';
       if (mine && !window.SPECTATING) {
         html += '<div class="bl-act"><span class="bl-ask">' + t(v.stage === 'bid1' ? 'blAsk1' : 'blAsk2') + '</span>' +
@@ -112,11 +134,12 @@
       se.root.classList.toggle('turn', v.phase === 'play' && v.turn === se.seat);
       se.root.classList.toggle('bl-isdealer', v.dealer === se.seat);
       se.plate.querySelector('.bl-took').innerHTML = v.trump && v.taker === se.seat ? suitSvg(v.trump) : '';
-      said.textContent = bid && p.bid === 'pass' ? t('blPass') : '';
-      said.classList.toggle('on', bid && p.bid === 'pass');
+      said.textContent = bid ? saidText(p.bid) : '';
+      said.classList.toggle('on', bid && !!p.bid);
+      said.classList.toggle('hot', bid && !!p.bid && p.bid !== 'pass');
     }
     $('blScore').innerHTML = '<span class="us"><small>' + t('us') + '</small><b>' + v.scores[me] + '</b>' + (bid ? '' : '<em dir="ltr">+' + v.pts[me] + '</em>') + '</span>' +
-      '<span class="mid">' + (v.trump ? suitChip(v.trump) : '') + '<small dir="ltr">/' + v.target + '</small></span>' +
+      '<span class="mid">' + (v.trump ? suitChip(v.trump) : '') + (v.trump && v.bid ? '<strong class="bl-ct ' + (v.bid.seat % 2 === me ? 'us' : 'them') + '" dir="ltr">' + bidLabel(v.bid.v) + (v.bid.m > 1 ? ' ×' + v.bid.m : '') + '</strong>' : '') + '<small dir="ltr">/' + v.target + '</small></span>' +
       '<span class="them"><small>' + t('them') + '</small><b>' + v.scores[1 - me] + '</b>' + (bid ? '' : '<em dir="ltr">+' + v.pts[1 - me] + '</em>') + '</span>';
     $('blLog').innerHTML = (v.log || []).slice(-3).map(function (e) { return '<div>' + logLine(e) + '</div>'; }).join('');
     deadline = v.timeLeft > 0 ? performance.now() + v.timeLeft : 0;
@@ -173,13 +196,21 @@
     var b = e.target.closest('[data-bl]');
     if (!b || b.disabled || !myTurn()) return;
     Sfx.unlock(); Sfx.click();
-    send(b.dataset.bl === 'take' ? { type: 'take', suit: b.dataset.s } : { type: 'pass' });
+    var k = b.dataset.bl;
+    if (k === 'more' || k === 'less') { // 80 ... 160, then all the tricks (250)
+      bidV = k === 'more' ? (bidV >= 160 ? 250 : bidV + 10) : (bidV === 250 ? 160 : bidV - 10);
+      bidV = Math.max(cur.minBid, bidV);
+      $('blVal').textContent = bidLabel(bidV);
+      document.querySelector('[data-bl="less"]').disabled = bidV <= cur.minBid; document.querySelector('[data-bl="more"]').disabled = bidV >= 250;
+      return;
+    }
+    send(k === 'take' ? { type: 'take', suit: b.dataset.s } : k === 'bid' ? { type: 'bid', v: bidV, suit: b.dataset.s } : { type: k });
   }
 
   /* ---------- history ---------- */
   function kindsText(l) { return l.map(function (k) { return t('blA_' + k); }).join(' + '); }
   function logLine(e) {
-    var v = { name: '<b>' + esc(nameOf(e.seat)) + '</b>', n: e.n, suit: e.suit ? suitChip(e.suit) : '', what: e.kinds ? kindsText(e.kinds) : '' };
+    var v = { name: '<b>' + esc(nameOf(e.seat)) + '</b>', n: e.k === 'bid' || e.k === 'contract' ? bidLabel(e.n) : e.n, suit: e.suit ? suitChip(e.suit) : '', what: e.kinds ? kindsText(e.kinds) : '' };
     return t('blLog_' + e.k + (e.k === 'end' ? '_' + e.status : ''), v);
   }
 
@@ -387,6 +418,9 @@
     for (var i = 0; i < ev.length && show && !first && live(); i++) {
       var e = ev[i];
       if (e.type === 'blPass') { shout(e.seat, t('blPass')); Sfx.pop(); await wait(300); }
+      else if (e.type === 'blBid') { shout(e.seat, bidText(e), true); Sfx.pop(); await wait(520); }
+      else if (e.type === 'blContre' || e.type === 'blSur') { shout(e.seat, t(e.type) + '!', true); banner(t(e.type) + '!'); Sfx.bought(); await wait(900); }
+      else if (e.type === 'blContract') { banner(bidText(e) + (e.m > 1 ? ' ×' + e.m : '')); await wait(800); }
       else if (e.type === 'blSecond') { banner(t('blSecond')); await wait(450); }
       else if (e.type === 'blRedeal') { banner(t('blRedeal')); await wait(900); }
       else if (e.type === 'blTake') {
@@ -430,7 +464,7 @@
         '<b>' + t(k === a ? 'us' : 'them') + '</b><small>' + esc(nameOf(k)) + ' · ' + esc(nameOf(k + 2)) + '</small></div>';
     }
     function line(label, x, y, cls) { return '<tr class="' + (cls || '') + '"><td dir="ltr">' + x + '</td><th>' + label + '</th><td dir="ltr">' + y + '</td></tr>'; }
-    var who = '<b>' + esc(nameOf(r.taker)) + '</b>', note = t('blRes_' + r.status, { name: who, suit: suitChip(r.trump) }) + (r.capot >= 0 ? ' · ' + t('blCapot') : '');
+    var who = '<b>' + esc(nameOf(r.taker)) + '</b>', note = t((r.bid ? 'blResC_' : 'blRes_') + r.status, { name: who, suit: suitChip(r.trump), n: r.bid ? '<b dir="ltr">' + bidLabel(r.bid.v) + (r.bid.m > 1 ? ' ×' + r.bid.m : '') + '</b>' : '' }) + (r.capot >= 0 ? ' · ' + t('blCapot') : '');
     var html = '<h2 class="result-title">' + (end ? t(won ? 'teamWins' : 'teamLoses') : t('blRound', { n: r.round })) + '</h2><p class="sheet-note">' + note + '</p>' +
       '<div class="bl-rhead">' + team(a) + '<span class="bl-rvs">' + suitSvg(r.trump) + '</span>' + team(b) + '</div><table class="bl-rtable">' +
       line(t('blR_cards'), r.cards[a], r.cards[b]) +
@@ -441,7 +475,7 @@
       (r.status === 'tie' ? '<p class="sheet-note">' + t('blHangs', { n: r.tot[tk] }) + '</p>' : '') +
       '<div class="sheet-actions">' + (opts.canNext ? '<button class="btn green" id="blNext">' + t(end ? 'playAgain' : 'rmNextRound') + '</button>' : '<div class="lobby-wait">' + t(end ? 'waitHost' : 'rmWaitNext') + '</div>') +
       '<button class="btn ghost" id="blMenu">' + t('menu') + '</button></div>';
-    if (won && paidSeq !== v.seq && !window.SPECTATING) {
+    if (won && paidSeq !== v.seq && !window.SPECTATING && !window.OFFLINE_ROOM) {
       paidSeq = v.seq; Social.Stats.add('wins'); Social.Missions.track('win');
       setTimeout(function () { Social.Wallet.add(WIN_COINS, 'belote'); Sfx.coin(); if (window.App) App.toast('🪙 +' + WIN_COINS); }, 1200);
     }

@@ -26,6 +26,7 @@
   function relOf(seat) { return (seat - cur.mySeat + cur.n) % cur.n; }
   function nameOf(i) { return i === cur.mySeat ? t('you') : (cur.players[i] || {}).name || ''; }
   function lbl(p) { return FACE[p] || String(p); }
+  function medal(n) { return ['', '🥇', '🥈', '🥉'][n] || String(n); }
   function red(s) { return s === 'h' || s === 'd'; }
 
   // the small value + suit in the corner: 14 cards side by side stay readable; the card pictures themselves are unchanged
@@ -71,7 +72,7 @@
   }
 
   // no emote button in this mode: a tap on my own picture opens the emotes
-  function openEmotes(e) { e.stopPropagation(); if (active() && !window.SPECTATING) $('btnEmoji').click(); }
+  function openEmotes(e) { e.stopPropagation(); if (active() && !window.SPECTATING && !window.OFFLINE_ROOM) $('btnEmoji').click(); }
 
   /* ---------- my cards ---------- */
   function mine() { return cur && cur.phase === 'play' && cur.turn === cur.mySeat && !cur.vote && !waiting && !window.SPECTATING; }
@@ -102,7 +103,7 @@
   // the preparation tray (before opening) and the buttons
   function renderBar() {
     var bar = $('rmBar'); if (!bar) return;
-    if (cur.phase !== 'play' || window.SPECTATING) { bar.innerHTML = ''; return; }
+    if (cur.phase !== 'play' || window.SPECTATING || me().place) { bar.innerHTML = ''; return; }
     var s = selected(), m = R.meld(s), opened = me().opened, my = mine(), play = my && cur.step === 'play', h = '', b = '';
     if (!opened && staged.length) {
       var ms = staged.map(R.meld), o = R.opening(ms, cur.need), st0 = stagedIds(), full = !o.ok && Rami.fullOpening(cur.melds, ms, cur.hand.filter(function (id) { return st0.indexOf(id) < 0; }));
@@ -183,7 +184,8 @@
     if (drag && drag.moved) drag.dirty = true; else renderHand();
     for (var r in seats) {
       var se = seats[r], p = v.players[se.seat];
-      se.plate.querySelector('.rm-count').innerHTML = '<b>' + p.count + '</b><small>' + p.total + '</small>'; // cards in the hand, then points so far
+      se.root.classList.toggle('rm-out', !!p.place);
+      se.plate.querySelector('.rm-count').innerHTML = '<b>' + (p.place && v.phase === 'play' ? medal(p.place) : p.count) + '</b><small>' + p.total + '</small>'; // cards in the hand, then points so far
       se.plate.querySelector('.rm-open').innerHTML = p.opened ? (p.openPts || R.CFG.OPEN) + ' ✓' + (p.pen ? ' <i>+' + p.pen + '</i>' : '') : ''; // the points they opened with: the next opening must be higher
       se.root.classList.toggle('turn', v.phase === 'play' && v.turn === se.seat);
       se.root.classList.toggle('rm-opened', p.opened);
@@ -192,7 +194,7 @@
     deadline = v.timeLeft > 0 ? performance.now() + v.timeLeft : 0;
     $('turnBar').classList.toggle('show', deadline > 0 && my); tick();
     var hint = $('hint'); hint.classList.toggle('me', my);
-    hint.innerHTML = v.phase !== 'play' ? '' : v.vote ? t('rmFreshWait') : !my ? t('rmTurnOf', { name: esc(nameOf(v.turn)) }) : dr ? t(v.noDisc ? 'rmDrawStock' : 'rmDraw') : me().opened ? t('rmPlayOpened') : v.first ? t('rmPlayFirst', { n: v.need }) : t('rmPlay', { n: v.need });
+    hint.innerHTML = v.phase !== 'play' ? '' : me().place ? t('rmOutWait', { n: medal(me().place) }) : v.vote ? t('rmFreshWait') : !my ? t('rmTurnOf', { name: esc(nameOf(v.turn)) }) : dr ? t(v.noDisc ? 'rmDrawStock' : 'rmDraw') : me().opened ? t('rmPlayOpened') : v.first ? t('rmPlayFirst', { n: v.need }) : t('rmPlay', { n: v.need });
     layout();
   }
 
@@ -551,13 +553,15 @@
       if (e.type === 'rmRefuse' && !first) App.toast(t(e.late ? 'rmFreshLate' : e.seat === v.mySeat ? 'rmFreshNoMe' : 'rmFreshNo', { name: nameOf(e.seat) }));
       if (e.type === 'rmWrong' && !first) {
         banner('❌ ' + t(e.seat === v.mySeat ? 'rmWrongMe' : 'rmWrong', { name: nameOf(e.seat), n: e.n }));
-        if (e.seat === v.mySeat) setTimeout(function () { if (live()) App.toast(t('rmWrongWhy')); }, 1500); // after the banner, not over it
+        if (e.seat === v.mySeat) setTimeout(function () { if (live()) App.toast(t(me().opened ? 'rmWrongWhy' : 'rmWrongWhyNot')); }, 1500); // after the banner, not over it
       }
       if (e.type === 'rmShuffle' && !first) banner('⟳ ' + t('rmLog_shuffle'));
       if (e.ids && !quiet) await layFlight(e, src);
       if (e.back && e.back.length && !first) banner('★ ' + t(e.seat === v.mySeat ? 'rmJokerMe' : 'rmJoker', { name: nameOf(e.seat) }));
-      if (e.type === 'rmClose' && !first) {
-        banner(e.seat < 0 ? t('rmVoid') : '🏆 ' + t(e.seat === v.mySeat ? 'rmClosedMe' : 'rmClosed', { name: nameOf(e.seat) }));
+      // (rmClose with a seat and no rmOut: a room whose host has the version before 104)
+      if ((e.type === 'rmOut' || (e.type === 'rmClose' && (e.seat < 0 || !ev.some(function (x) { return x.type === 'rmOut'; })))) && !first) {
+        if (e.seat === v.mySeat && e.type === 'rmOut' && v.phase === 'play') Sfx.reward();
+        banner(e.seat < 0 ? t('rmVoid') : (e.place ? medal(e.place) : '🏆') + ' ' + t(e.seat === v.mySeat ? 'rmClosedMe' : 'rmClosed', { name: nameOf(e.seat) }));
         await wait(1500);
         if (e.zalta >= 0 && live()) { Sfx.slap(); banner('💥 ' + t(e.zalta === v.mySeat ? 'rmZaltaMe' : 'rmZalta', { name: nameOf(e.zalta), n: R.CFG.ZALTA })); await wait(1700); }
       }
@@ -576,10 +580,10 @@
     var ord = v.players.map(function (_, i) { return i; }).sort(function (a, b) { return end ? v.players[a].total - v.players[b].total : res[a].pts - res[b].pts; });
     var rows = ord.map(function (i, k) {
       var p = v.players[i], r = res[i] || { pts: 0, hand: [] }, col = AVATAR_COLORS[i % 4];
-      var tag = r.closer ? '🏆 ' + t('rmTagClose') : closer < 0 ? '' : !r.opened ? '🔒 ' + t('rmTagNot') : '';
+      var tag = r.place ? medal(r.place) + ' ' + t('rmTagClose') : r.closer ? '🏆 ' + t('rmTagClose') : closer < 0 ? '' : !r.opened ? '🔒 ' + t('rmTagNot') : '';
       return '<div class="rm-rrow' + (i === my ? ' me' : '') + ((end ? i === W : r.closer) ? ' top' : '') + '" style="--d:' + (.1 + k * .1) + 's">' +
         '<span class="rm-rav" style="background:radial-gradient(circle at 35% 30%,' + col[0] + ',' + col[1] + ')">' + avatarInner(p) + '</span>' +
-        '<div class="rm-rmid"><b>' + esc(nameOf(i)) + '</b><small>' + tag + (r.zalta ? ' 💥 ' + t('rmTagZalta', { n: R.CFG.ZALTA }) : '') + (r.pen ? ' ❌ ' + t('rmTagWrong', { n: r.pen }) : '') + '</small>' +
+        '<div class="rm-rmid"><b>' + esc(nameOf(i)) + '</b><small>' + tag + (r.zalta ? ' 💥 ' + t('rmTagZalta', { n: r.zal || R.CFG.ZALTA }) : '') + (r.pen ? ' ❌ ' + t('rmTagWrong', { n: r.pen }) : '') + '</small>' +
         '<div class="rm-rcards">' + r.hand.map(function (id) { return '<span class="card">' + cardIn(id) + '</span>'; }).join('') + '</div></div>' +
         '<span class="rm-rpts" dir="ltr">+' + r.pts + '</span><span class="rm-rtot" dir="ltr">' + p.total + '</span></div>';
     }).join('');
@@ -591,7 +595,7 @@
     if (taskSeq !== v.seq) { taskSeq = v.seq; Social.Missions.track('rami'); } // daily task
     if (end) {
       Social.Stats.add('matches');
-      if (won && paidSeq !== v.seq && !window.SPECTATING) {
+      if (won && paidSeq !== v.seq && !window.SPECTATING && !window.OFFLINE_ROOM) {
         paidSeq = v.seq; Social.Stats.add('wins'); Social.Missions.track('win');
         setTimeout(function () { Social.Wallet.add(WIN_COINS, 'rami'); Sfx.coin(); App.toast('🪙 +' + WIN_COINS); }, 1200);
       }

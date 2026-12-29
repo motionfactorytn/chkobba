@@ -25,7 +25,7 @@
     TARGET: 500,               // the match ends when somebody reaches this; the lowest total wins
     NOT_OPENED: 100,           // a player who never opened takes this, whatever they hold
     ZALTA: 50,                 // getting rid of all the cards with the card the previous player just threw: that player takes this on top
-    WRONG_THROW: 50,           // an opened player throws a card that fits a combination of the table: the card comes back and they take this (0 = no such rule)
+    WRONG_THROW: 50,           // a player (opened or not) throws a card that fits a combination of the table: the card comes back and they take this (0 = no such rule)
     HAND_ACE: 10, HAND_FACE: 10, HAND_JOKER: 25, // cards left in the hand (2 to 10: their number)
     RESHUFFLES: 2,             // the thrown cards become a new pile this many times; then the round is a draw (0 points)
     VOTE_MS: 20000,            // "deal again" vote: no answer after this long counts as no

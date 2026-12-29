@@ -81,6 +81,10 @@
     this._botCatch();
     if (st.phase !== 'play') return;
     if (st.vote) { this._voteTimers(); return; }
+    if (this.E.onlyBots && this.E.onlyBots(st)) { // RAMI: every real player has finished
+      this.timers.push(setTimeout(function () { if (self.E.skipToEnd(st, self.level)) self._push(); }, 1800 + this._animDelay()));
+      return;
+    }
     if (this.seats[seat].kind === 'bot') {
       // CHEAT with friends: a computer waits a little before playing, so the others still have time to call LIAR!
       var liarTime = this.E.closeWindow && st.overlap && st.last ? 2500 + Math.random() * 1500 : 0;
@@ -104,7 +108,7 @@
   };
 
   // BELOTE: how long the screen shows each thing before the next player may act
-  var BL_MS = { blDeal: 700, blPass: 350, blSecond: 500, blRedeal: 950, blTake: 950, blPlay: 400, blAnn: 650, blBelote: 650, blTrick: 1350, blAnnWin: 2400 };
+  var BL_MS = { blBid: 570, blContre: 950, blSur: 950, blContract: 850, blDeal: 700, blPass: 350, blSecond: 500, blRedeal: 950, blTake: 950, blPlay: 400, blAnn: 650, blBelote: 650, blTrick: 1350, blAnnWin: 2400 };
   HostGame.prototype._animDelay = function () {
     var d = 0, st0 = this.st;
     (this.st.events || []).forEach(function (e) {
@@ -126,6 +130,7 @@
       if (e.type === 'bhDeal') d += 900 + 45 * e.n;              // BEHIM: the cards are dealt one by one from the middle
       if (e.type === 'rmRedeal') d += 1300;
       if (e.type === 'rmDeal') d += 900 + 25 * 14 * st0.n;        // RAMI
+      if (e.type === 'rmOut') d += 1500 + (e.zalta >= 0 ? 1700 : 0);
       if (e.type === 'rmDraw' || e.type === 'rmThrow' || e.type === 'rmBack') d += 500;
       if (e.type === 'rmOpen' || e.type === 'rmMeld' || e.type === 'rmAdd') d += 600 + 45 * e.ids.length;
       if (BL_MS[e.type]) d += BL_MS[e.type] + (e.type === 'blDeal' ? 35 * e.n : 0); // BELOTE
@@ -159,6 +164,7 @@
   };
 
   HostGame.prototype.emoji = function (seat, e) {
+    if (window.OFFLINE_ROOM) return; // Bluetooth rooms: cards only
     var self = this;
     // host enforces the emote cooldown for everyone (small tolerance for network jitter)
     this._lastEmote = this._lastEmote || {};
@@ -185,6 +191,7 @@
 
   // Gifts: the sender already paid on their own device; the host just relays to everyone.
   HostGame.prototype.gift = function (from, to, g) {
+    if (window.OFFLINE_ROOM) return;
     if (typeof g !== 'string' || !/^[a-z]{2,10}$/.test(g)) return;
     if (!(to >= 0 && to < this.seats.length) || to === from) return;
     if (from >= 0) this.spent[from] = 1; // from = -1: a spectator's gift (flies from the eye)
@@ -195,6 +202,7 @@
 
   // Jukebox: a player paid to play a YouTube song for the whole room; the newest choice replaces the old one.
   HostGame.prototype.music = function (seat, id) {
+    if (window.OFFLINE_ROOM) return;
     if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id)) return;
     this.emit('music', seat, id);
     this._send({ t: 'music', seat: seat, id: id });
@@ -434,7 +442,7 @@
      player exchange public keys (ECDH P-256) and share an AES-GCM key nobody else in the channel can compute.
      Only signals without any card stay readable: __join, __ack, __hostHere, __probe, __bye, __hostClose, ping, who. */
   var NET = window.CHKOBBA_NET || 0; // rooms only work between equal numbers (see config.js)
-  var OUNA_NET = NET + 0.5, BELOTE_NET = NET + 0.6;
+  var OUNA_NET = NET + 0.5, BELOTE_NET = NET + 0.7; // 0.7: the coinche way
   function b64(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
   function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   function newKeys() { // → { priv, pk }
@@ -518,8 +526,9 @@
     this.variant = variant === 'm50' || variant === 'cheat' || variant === 'behim' || variant === 'rami' || variant === 'ouna' || variant === 'belote' ? variant : 'classic';
     this.mode = this.variant === 'cheat' || this.variant === 'behim' || this.variant === 'rami' || this.variant === 'ouna' || this.variant === 'belote' ? 4 : 2;
     if (opts.mode) this.mode = this.variant === 'cheat' || this.variant === 'belote' ? 4 : this.variant === 'behim' ? Math.max(3, Math.min(5, opts.mode)) : this.variant === 'ouna' ? Math.max(3, Math.min(6, Math.floor(+opts.mode) || 4)) : this.variant === 'rami' ? (opts.mode === 2 ? 2 : 4) : opts.mode === 4 ? 4 : 2; // CHEAT and BELOTE rooms: always 4 seats; BEHIM: 3 to 5 (4 to start); OUNA: 3 to 6 (4 to start); RAMI: 2 or 4
-    this.target = 11; this.rule = 'base'; // -50 rooms: 'base' or 'tarbeg'
-    this.members = [{ id: 'local', name: name, local: true, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar() }];
+    this.target = 11; this.rule = this.variant === 'belote' ? 'coinche' : 'base'; // -50 rooms: 'base' or 'tarbeg'
+    this.near = !!opts.nearby; // a room without internet (Bluetooth): no pictures, no account, nobody watching
+    this.members = [{ id: 'local', name: name, local: true, uid: (!this.near && window.Cloud && Cloud.uid()) || null, av: this.near ? '' : myAvatar() }];
     this.game = null;
     this.spectators = []; // people watching the match (full room / match already started)
     this.gone = []; // players cut off during the match: their seat waits for them (a computer plays meanwhile)
@@ -530,9 +539,20 @@
   }
 
   HostRoom.prototype._open = function (attempt) {
+    if (this.near) { this._openNear(); return; }
     var sb = getRtClient();
     if (sb) { this._openRt(sb, attempt); return; }
     this._openPeer(attempt);
+  };
+
+  // Bluetooth (js/nearby.js): the phones around see this room and connect to it
+  HostRoom.prototype._openNear = function () {
+    var self = this;
+    this.code = genCode();
+    NearbyRooms.host(this.variant, this.code, this.name, function (line) { self._incoming(line); }).then(function () {
+      if (self.closed) return;
+      slog('room ready (nearby)'); self.emit('ready', self.code); self._broadcast();
+    }, function (e) { slog('room nearby: ' + (e && (e.code || e.message))); if (!self.closed) self.emit('error', e || new Error('nearby')); });
   };
 
   HostRoom.prototype._openRt = function (sb, attempt) {
@@ -930,7 +950,9 @@
     this.mode = mode; this._broadcast();
   };
   HostRoom.prototype.setTarget = function (tg) { if (!this.game) { this.target = tg; this._broadcast(); } };
-  HostRoom.prototype.setRule = function (r) { if (!this.game && this.variant === 'm50') { this.rule = r === 'tarbeg' ? 'tarbeg' : 'base'; this._broadcast(); } };
+  HostRoom.prototype.setRule = function (r) {
+    if (!this.game && this.variant === 'belote') { this.rule = r === 'classic' ? 'classic' : 'coinche'; this._broadcast(); return; }
+    if (!this.game && this.variant === 'm50') { this.rule = r === 'tarbeg' ? 'tarbeg' : 'base'; this._broadcast(); } };
 
   /* public rooms are listed through one shared Realtime channel (presence): each open public room is one entry, and it
      disappears by itself when the host leaves. A started room stays listed (playing: true) so others can watch it. */
@@ -1008,6 +1030,7 @@
      Somebody who arrives when the room is full (or the match already started) is offered to watch. A spectator picks a
      real player and sees the match through their eyes; they can't play, but they can send gifts to anybody. */
   HostRoom.prototype._watchOffer = function (conn, back) { // back: the hello of a spectator who was cut off
+    if (this.near) { conn.send({ t: 'full' }); setTimeout(function () { try { conn.close(); } catch (e) { /* ignore */ } }, 400); return; }
     var self = this, sp = { conn: conn, name: '…', av: '', seat: -1, seen: Date.now(), watching: false };
     if (!back) conn.send({ t: 'full', watch: true });
     var to = setTimeout(function () { if (!sp.watching) { try { conn.close(); } catch (e) { /* ignore */ } } }, 90000);
@@ -1058,6 +1081,7 @@
     if (this._pubCh) { var pc = this._pubCh, ps = this._pubSb; this._pubCh = null; try { ps.removeChannel(pc); } catch (e) { /* ignore */ } }
     clearInterval(this.ping);
     clearTimeout(this._claimTo); clearTimeout(this._downTo);
+    if (this.near) { this.members.forEach(function (m) { if (m.conn && m.conn.open) m.conn.send({ t: '__hostClose' }); }); NearbyRooms.stopSoon(); }
     if (this.game) this.game.destroy();
     if (this._rtCh) {
       var ch = this._rtCh, sb = this._rtSb;
@@ -1093,8 +1117,10 @@
     this.name = name;
     this.rk = mySeatKey(code);
     this.lastSeen = Date.now();
-    var sb = getRtClient();
-    if (sb) this._openRt(sb, code, name);
+    this.near = !!(opts && opts.nearby);
+    var sb = this.near ? null : getRtClient();
+    if (this.near) this._openNear(opts.nearby);
+    else if (sb) this._openRt(sb, code, name);
     else this._openPeer(code, name);
     this.viewSeq = -1; this.specSeat = -1; this._beat = Date.now();
     // the host is silent: ask again for a while (the match goes on without me and my seat waits), then give up
@@ -1103,7 +1129,7 @@
       if (self.closed || !self.conn || !self.conn.open) return;
       if (slept) { self.lastSeen = now; self._hello(true); return; } // the phone was asleep: that silence was mine
       var quiet = now - self.lastSeen;
-      if (quiet > (self._rtCh ? 45000 : 15000)) { self.closed = true; self.emit('hostLeft'); }
+      if (quiet > (self._rtCh ? 45000 : self.near ? 20000 : 15000) && !self._back) { self.closed = true; self.emit('hostLeft'); }
       else if (quiet > 9000 && self._rtCh) { self._net(false); self._hello(true); }
     }, 3000);
   }
@@ -1111,7 +1137,7 @@
   // who I am; again = after a cut: my seat, and the last picture I have
   GuestGame.prototype._hello = function (again) {
     if (!this.conn || !this.conn.open) return;
-    var m = { t: 'hello', name: this.name, uid: (window.Cloud && Cloud.uid()) || null, av: myAvatar(), token: this.token || undefined, watch: this.wantWatch || undefined, rk: this.rk, net: NET };
+    var m = { t: 'hello', name: this.name, uid: (!this.near && window.Cloud && Cloud.uid()) || null, av: this.near ? '' : myAvatar(), token: this.token || undefined, watch: this.wantWatch || undefined, rk: this.rk, net: NET };
     if (again) { m.again = 1; m.seq = this.viewSeq; if (this.specSeat >= 0) m.seat = this.specSeat; }
     this.conn.send(m);
   };
@@ -1275,6 +1301,40 @@
     }
   };
 
+  // Bluetooth: connect to the phone I chose; when the line breaks, look for the same room again for 45 s (my seat waits)
+  GuestGame.prototype._openNear = function (id) {
+    var self = this, joined = false;
+    function use(line) {
+      if (self.closed) { line.close(); return; }
+      self.conn = line; self.lastSeen = Date.now();
+      line.on('data', function (msg) {
+        if (self.closed || self.conn !== line || !msg) return;
+        if (msg.t === '__hostClose') { self.closed = true; self.emit('hostLeft'); return; }
+        if (self._back && msg.t === 'full') { line.close(); return; } // the host has not noticed the cut yet: try again
+        if (self._back && msg.t !== 'ping') self._back = 0;
+        self._handleMsg(msg);
+      });
+      line.on('close', function () { if (!self.closed && self.conn === line) { self.conn = null; again(); } });
+      self._hello(joined);
+      if (!joined) { joined = true; self.emit('connected'); }
+    }
+    function again() {
+      if (self.closed) return;
+      if (!self._back) { self._back = Date.now(); self._net(false); }
+      if (Date.now() - self._back > 45000) { self.closed = true; self.emit('hostLeft'); return; }
+      setTimeout(function () {
+        if (self.closed) return;
+        var busy = false, to = setTimeout(function () { if (!busy) { busy = true; NearbyRooms.stopScan(); again(); } }, 12000);
+        NearbyRooms.scan(function (r) {
+          if (busy || self.closed || r.lost || r.code !== self.code) return;
+          busy = true; clearTimeout(to); NearbyRooms.stopScan();
+          NearbyRooms.connect(r.id, self.name).then(use, again);
+        }).catch(function () { if (!busy) { busy = true; clearTimeout(to); again(); } });
+      }, 2000);
+    }
+    NearbyRooms.connect(id, this.name).then(use, function (e) { slog('guest nearby: ' + (e && (e.code || e.message))); if (!self.closed) { self.closed = true; self.emit('error', 'btNoConnect'); } });
+  };
+
   GuestGame.prototype._openPeer = function (code, name) {
     var self = this;
     this.peer = new Peer(peerOpts());
@@ -1316,6 +1376,7 @@
   GuestGame.prototype.localMusic = function (id) { if (this.conn && this.conn.open) this.conn.send({ t: 'music', id: id }); };
   GuestGame.prototype.next = function () { /* host drives round flow */ };
   GuestGame.prototype.close = function () {
+    if (this.near) NearbyRooms.stopSoon();
     try { if (this.conn) this.conn.close(); } catch (e) { /* ignore */ } // says goodbye: must go out before 'closed' stops all sending
     this.closed = true;
     clearInterval(this.watch);

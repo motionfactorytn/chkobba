@@ -125,10 +125,14 @@
   }
 
   /* ---------- the Online window ---------- */
+  // Bluetooth rooms: in the Android app (and on the computer where the game is made, to see the tab)
+  function nearOn() { return !!window.NearbyRooms && (NearbyRooms.supported() || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.Capacitor)); }
   function open(which) {
-    tab = which || tab || 'rooms';
+    tab = which || (nearOn() && navigator.onLine === false ? 'near' : tab) || 'rooms'; // no internet: straight to Bluetooth
+    if (tab === 'near' && !nearOn()) tab = 'rooms';
     Modal.open('<h2 class="ol-title"><span class="ol-dot"></span>' + t('online') + '</h2>' +
-      '<div class="ol-tabs"><button type="button" data-tab="rooms">🌐 ' + t('olRooms') + '</button><button type="button" data-tab="friends">👥 ' + t('olFriends') + '<i class="ol-tbadge"></i></button></div>' +
+      '<div class="ol-tabs"><button type="button" data-tab="rooms">🌐 ' + t('olRooms') + '</button><button type="button" data-tab="friends">👥 ' + t('olFriends') + '<i class="ol-tbadge"></i></button>' +
+      (nearOn() ? '<button type="button" data-tab="near">' + App.btIcon + ' ' + t('btTab') + '</button>' : '') + '</div>' +
       '<div class="ol-body" id="olBody"></div><div class="ol-foot" id="olFoot"></div>', {
       wide: true, cls: 'online-sheet',
       onMount: function (sh) {
@@ -184,6 +188,8 @@
     var tb = sheet.querySelector('.ol-tbadge'), n = friends.filter(function (f) { return f.incoming && f.status === 'pending'; }).length + invites.length;
     tb.textContent = n || ''; tb.classList.toggle('on', n > 0);
     var body = sheet.querySelector('#olBody'), foot = sheet.querySelector('#olFoot');
+    if (tab === 'near') { if (!body.querySelector('.bt-pane')) { foot.innerHTML = ''; foot.hidden = true; App.nearbyPane(body); } return; } // drawn once: a refresh must not erase the name being typed
+    foot.hidden = false;
     if (tab === 'rooms') renderRooms(body, foot); else renderFriends(body, foot);
   }
 
@@ -363,6 +369,7 @@
   }
 
   window.Online = {
+    GAMES: GAMES, GAME_IMG: GAME_IMG,
     init: function () {
       if (!window.Cloud || !Cloud.enabled) return;
       setInterval(watchMenu, 1500); setTimeout(watchMenu, 300);

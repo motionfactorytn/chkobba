@@ -187,3 +187,35 @@
   #modes .mtiles.modes:has(#tileBelote) .mtile:nth-child(4) { grid-column: span 2; }
   #modes .mtiles.modes:has(#tileBelote) .mtile:nth-child(7) { grid-column: 3 / span 2; }
 }
+
+/* COINCHE: the bids */
+.bl-co { flex-direction: column; gap: 10px; }
+.bl-now { display: flex; flex-direction: column; align-items: center; padding: 4px 18px; border-radius: 16px; background: rgba(6, 18, 48, .55); color: #fff; direction: rtl; }
+.bl-now small { font-size: 13px; opacity: .9; }
+.bl-now b { display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 900; line-height: 1.25; }
+.bl-now i, .bl-contre i { font-style: normal; }
+.bl-now em { font-style: normal; color: #ff9b7d; }
+.bl-now.on { box-shadow: 0 0 0 2px #f6c445; }
+.bl-step { display: flex; align-items: center; justify-content: center; gap: 12px; direction: ltr; }
+.bl-step b { min-width: 86px; text-align: center; color: #ffe08a; font-size: 32px; font-weight: 900; line-height: 1; text-shadow: 0 2px 4px rgba(0, 0, 0, .6); }
+.bl-pm { width: 50px; padding: 0; font-size: 28px; line-height: 1; background: linear-gradient(#4d9bff, #2467cf); box-shadow: 0 5px 0 #14357a; }
+.bl-pair { display: flex; gap: 10px; justify-content: center; }
+.bl-pair .bl-btn { flex: 1; }
+.bl-contre { background: linear-gradient(#ff7a55, #d43c1f); box-shadow: 0 5px 0 #7d1d0c; }
+.bl-said.hot { background: #ffe08a; }
+.bl-ct { padding: 0 7px; border-radius: 8px; font-size: 13px; font-weight: 900; color: #1b2c55; background: #ffe08a; white-space: nowrap; }
+.bl-ct.them { background: #ffb7a3; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .bl-co { flex-direction: row; gap: 18px; }
+  .bl-co .bl-act { display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 16px; }
+  .bl-co .bl-ask { grid-column: 1 / -1; order: 4; }
+  .bl-co .bl-pair { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; }
+  .bl-co .bl-pair:nth-child(2) { grid-column: 1 / -1; flex-direction: row; }
+  .bl-step b { font-size: 26px; min-width: 72px; }
+  .bl-pm { width: 46px; min-height: 40px; }
+  .bl-co .bl-sbtn { min-height: 42px; }
+  .bl-co .bl-pair .bl-btn { min-height: 38px; }
+}
+
+/* portrait: while the bids are open, the others' closed cards (always 8) make room for the contract and the - / + buttons */
+@media (orientation: portrait) { #game.mode-belote:has(.bl-co) .bl-row { visibility: hidden; } }

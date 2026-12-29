@@ -534,7 +534,7 @@
       '<button class="btn ghost" id="bhMenu">' + t('menu') + '</button></div>';
     Social.Stats.add('matches');
     if (taskSeq !== v.seq) { taskSeq = v.seq; Social.Missions.track('behim'); } // daily task
-    if (safe && paidSeq !== v.seq && !window.SPECTATING) {
+    if (safe && paidSeq !== v.seq && !window.SPECTATING && !window.OFFLINE_ROOM) {
       paidSeq = v.seq;
       Social.Stats.add('wins'); Social.Missions.track('win');
       setTimeout(function () { Social.Wallet.add(SAFE_COINS, 'behim'); Sfx.coin(); if (window.App) App.toast('🪙 +' + SAFE_COINS); }, 1200);

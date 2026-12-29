@@ -1,4 +1,4 @@
-/* BELOTE (بيلوت) mode: rules engine, the classic game with a turned-up card. Separate from the other engines; pure state,
+/* BELOTE (بيلوت) mode: rules engine, two ways to choose trump: COINCHE (contrée, the default) and the classic turned-up card. Separate from the other engines; pure state,
    no DOM. The host runs it; every player only receives viewFor(st, seat): never anybody else's cards, nor the stock.
 
    Card ids: suit + number, as in RAMI ("h1" ace, "h7".."h10", "h11" jack, "h12" queen, "h13" king): 32 cards.
@@ -15,7 +15,15 @@
      four J 200, four 9 150, four A / 10 / K / Q 100. Only the team with the best one counts its announcements.
    - The takers need more points than the others. Fewer ("dedans"): the others get 162 and all the announcements. Equal:
      the others keep theirs, the takers' points wait for the winner of the next deal. All 8 tricks: 250 instead of 162.
-   - First team at the target (501 or 1001) at the end of a deal wins. */
+   - First team at the target (501 or 1001) at the end of a deal wins.
+
+   COINCHE (rule 'coinche'): everybody gets 8 cards at once, no turned-up card. In turn, starting after the dealer, each
+   player passes or bids points and a suit: 80, 90 ... 160, or 250 (all 8 tricks), always more than the last bid. Three
+   passes after a bid: that is the contract. Four passes and no bid: new deal. An opponent may answer the last bid with
+   "contré" (x2): the bidding stops, and the bidder, then the bidder's partner, may say "surcontré" (x4).
+   - The takers need at least the points they bid (cards, announcements and belote) and more than the others; for 250, all
+     the tricks. Made: they add the bid to their points. Down: the others get 162 + all the announcements + the bid.
+   - After contré or surcontré the winners of the deal take it all: (162 or 250 + the bid) x2 or x4, + the announcements. */
 (function () {
   'use strict';
 
@@ -34,7 +42,7 @@
   function pushLog(st, e) { st.log.push(e); if (st.log.length > 30) st.log.shift(); }
 
   function createMatch(opts) {
-    var st = { variant: 'belote', n: 4, target: +opts.target === 1001 ? 1001 : 501, players: [], round: 0, dealer: -1, turn: 0, phase: 'lobby', stage: '',
+    var st = { variant: 'belote', rule: opts.rule === 'classic' ? 'classic' : 'coinche', bid: null, passes: 0, n: 4, target: +opts.target === 1001 ? 1001 : 501, players: [], round: 0, dealer: -1, turn: 0, phase: 'lobby', stage: '',
                seq: 0, events: [], stock: [], up: '', trump: '', taker: -1, trick: [], last: null, lead: 0, tricks: [0, 0], pts: [0, 0], played: [],
                ann: [], annTeam: -1, belote: -1, belSaid: 0, scores: [0, 0], hang: 0, res: null, log: [], winners: null };
     for (var i = 0; i < 4; i++) {
@@ -47,17 +55,19 @@
   function deal(st) {
     st.dealer = st.dealer < 0 ? Math.floor(Math.random() * 4) : (st.dealer + 1) % 4;
     st.stock = shuffle(newDeck());
-    st.players.forEach(function (p) { p.hand = st.stock.splice(-5); p.bid = ''; });
-    st.up = st.stock.pop();
+    var co = st.rule === 'coinche';
+    st.players.forEach(function (p) { p.hand = st.stock.splice(co ? -8 : -5); p.bid = ''; });
+    st.up = co ? '' : st.stock.pop(); st.bid = null; st.passes = 0;
     st.trump = ''; st.taker = -1; st.trick = []; st.last = null; st.tricks = [0, 0]; st.pts = [0, 0]; st.played = [];
     st.ann = []; st.annTeam = -1; st.belote = -1; st.belSaid = 0; st.res = null;
-    st.phase = 'play'; st.stage = 'bid1'; st.turn = (st.dealer + 1) % 4; st.lead = st.turn;
+    st.phase = 'play'; st.stage = co ? 'bid' : 'bid1'; st.turn = (st.dealer + 1) % 4; st.lead = st.turn;
     pushLog(st, { k: 'deal', seat: st.dealer });
   }
+  function dealEvent(st) { return { type: 'blDeal', n: st.up ? 20 : 32, first: st.turn, up: st.up }; }
   function startRound(st) {
     st.round += 1; st.log = [];
     deal(st);
-    st.events = [{ type: 'roundStart' }, { type: 'blDeal', n: 20, first: st.turn, up: st.up }];
+    st.events = [{ type: 'roundStart' }, dealEvent(st)];
     st.seq++;
   }
 
@@ -117,18 +127,65 @@
     return over.length ? over : trumps;
   }
 
+  /* ---------- the coinche bidding: { type: 'bid', v, suit } · { type: 'pass' } · { type: 'contre' } · { type: 'sur' } */
+  var CAPOT = 250;
+  function minBid(st) { return !st.bid ? 80 : st.bid.v >= 160 ? CAPOT : st.bid.v + 10; }
+  function canContre(st, seat) { return st.stage === 'bid' && !!st.bid && teamOf(st.bid.seat) !== teamOf(seat); }
+  function beginCards(st, ev) {
+    var b = st.bid;
+    st.trump = b.suit; st.taker = b.seat;
+    st.players.forEach(function (p, k) { if (p.hand.indexOf(b.suit + 13) >= 0 && p.hand.indexOf(b.suit + 12) >= 0) st.belote = k; });
+    st.stage = 'cards'; st.turn = st.lead = (st.dealer + 1) % 4;
+    ev.push({ type: 'blContract', seat: b.seat, v: b.v, suit: b.suit, m: b.m });
+    pushLog(st, { k: 'contract', seat: b.seat, n: b.v, suit: b.suit });
+  }
+  function bidMove(st, seat, mv, ev) {
+    var me = st.players[seat], b = st.bid;
+    if (st.stage === 'sur') { // contré was said: surcontré, or play
+      if (mv.type === 'sur') { b.m = 4; me.bid = 'sur'; ev.push({ type: 'blSur', seat: seat }); pushLog(st, { k: 'sur', seat: seat }); beginCards(st, ev); return true; }
+      if (mv.type !== 'pass') return false;
+      me.bid = 'pass'; ev.push({ type: 'blPass', seat: seat });
+      if (seat === b.seat) st.turn = (seat + 2) % 4; else beginCards(st, ev);
+      return true;
+    }
+    if (mv.type === 'pass') {
+      me.bid = 'pass'; st.passes++;
+      ev.push({ type: 'blPass', seat: seat }); pushLog(st, { k: 'pass', seat: seat });
+      if (b && st.passes >= 3) beginCards(st, ev);
+      else if (!b && st.passes >= 4) { ev.push({ type: 'blRedeal' }); pushLog(st, { k: 'redeal' }); deal(st); ev.push(dealEvent(st)); }
+      else st.turn = (seat + 1) % 4;
+      return true;
+    }
+    if (mv.type === 'contre') {
+      if (!canContre(st, seat)) return false;
+      b.m = 2; b.by = seat; me.bid = 'contre'; st.stage = 'sur'; st.turn = b.seat;
+      ev.push({ type: 'blContre', seat: seat }); pushLog(st, { k: 'contre', seat: seat });
+      return true;
+    }
+    if (mv.type !== 'bid') return false;
+    var v = +mv.v, suit = String(mv.suit);
+    if (SUITS.indexOf(suit) < 0 || !(v === CAPOT || (v >= 80 && v <= 160 && v % 10 === 0)) || (b && v <= b.v)) return false;
+    st.bid = { seat: seat, v: v, suit: suit, m: 1, by: -1 }; st.passes = 0;
+    me.bid = { v: v, suit: suit };
+    ev.push({ type: 'blBid', seat: seat, v: v, suit: suit }); pushLog(st, { k: 'bid', seat: seat, n: v, suit: suit });
+    st.turn = (seat + 1) % 4;
+    return true;
+  }
+
   /* ---------- moves: { type: 'take', suit? } · { type: 'pass' } · { type: 'play', id } */
   function applyMove(st, seat, mv) {
     if (st.phase !== 'play' || st.turn !== seat || !mv) return false;
     var me = st.players[seat], ev = [];
 
-    if (st.stage === 'bid1' || st.stage === 'bid2') {
+    if (st.stage === 'bid' || st.stage === 'sur') {
+      if (!bidMove(st, seat, mv, ev)) return false;
+    } else if (st.stage === 'bid1' || st.stage === 'bid2') {
       if (mv.type === 'pass') {
         me.bid = 'pass';
         ev.push({ type: 'blPass', seat: seat }); pushLog(st, { k: 'pass', seat: seat });
         if (seat === st.dealer) {
           if (st.stage === 'bid1') { st.stage = 'bid2'; st.players.forEach(function (p) { p.bid = ''; }); st.turn = (st.dealer + 1) % 4; ev.push({ type: 'blSecond' }); }
-          else { ev.push({ type: 'blRedeal' }); pushLog(st, { k: 'redeal' }); deal(st); ev.push({ type: 'blDeal', n: 20, first: st.turn, up: st.up }); }
+          else { ev.push({ type: 'blRedeal' }); pushLog(st, { k: 'redeal' }); deal(st); ev.push(dealEvent(st)); }
         } else st.turn = (seat + 1) % 4;
       } else if (mv.type === 'take') {
         var suit = st.stage === 'bid1' ? suitOf(st.up) : String(mv.suit);
@@ -189,14 +246,22 @@
     var capot = st.tricks[0] === 8 ? 0 : st.tricks[1] === 8 ? 1 : -1;
     if (capot >= 0) card[capot] = 250;
     var tot = [0, 1].map(function (k) { return card[k] + ann[k] + bel[k]; }), hangOut = 0, status;
-    if (tot[tk] > tot[df]) { status = 'made'; got = tot.slice(); }
+    var b = st.bid;
+    if (b) { // coinche: did the takers make what they said?
+      var made = (b.v === CAPOT ? capot === tk : tot[tk] >= b.v) && tot[tk] > tot[df], win = made ? tk : df;
+      status = made ? 'made' : 'down';
+      if (b.m > 1) { got[win] = ((capot === win ? 250 : 162) + b.v) * b.m + ann[0] + ann[1] + bel[win]; got[1 - win] = bel[1 - win]; }
+      else if (made) { got = tot.slice(); got[tk] += b.v; }
+      else { got[df] = (capot === df ? 250 : 162) + b.v + ann[0] + ann[1] + bel[df]; got[tk] = bel[tk]; }
+    }
+    else if (tot[tk] > tot[df]) { status = 'made'; got = tot.slice(); }
     else if (tot[tk] === tot[df]) { status = 'tie'; got[df] = tot[df]; got[tk] = 0; hangOut = tot[tk]; }
     else { status = 'down'; got[df] = (capot === df ? 250 : 162) + ann[0] + ann[1] + bel[df]; got[tk] = bel[tk]; }
     var hangIn = 0;
     if (status !== 'tie' && st.hang) { hangIn = st.hang; got[got[0] > got[1] ? 0 : 1] += st.hang; st.hang = 0; }
     st.hang += hangOut;
     st.scores[0] += got[0]; st.scores[1] += got[1];
-    st.res = { round: st.round, taker: st.taker, trump: st.trump, status: status, capot: capot, cards: card, ann: ann, bel: bel, tot: tot, got: got, hangIn: hangIn, hang: st.hang };
+    st.res = { round: st.round, taker: st.taker, trump: st.trump, status: status, capot: capot, cards: card, ann: ann, bel: bel, tot: tot, got: got, hangIn: hangIn, hang: st.hang, bid: b ? { v: b.v, m: b.m, by: b.by } : null };
     pushLog(st, { k: 'end', seat: st.taker, status: status });
     var a = st.scores[0], b = st.scores[1];
     if ((a >= st.target || b >= st.target) && a !== b) { st.phase = 'matchEnd'; st.winners = a > b ? [0, 2] : [1, 3]; }
@@ -206,7 +271,8 @@
 
   function viewFor(st, seat) {
     return {
-      variant: 'belote', seq: st.seq, n: 4, mySeat: seat, phase: st.phase, stage: st.stage, round: st.round, dealer: st.dealer, turn: st.turn, target: st.target,
+      variant: 'belote', rule: st.rule, bid: st.bid ? { seat: st.bid.seat, v: st.bid.v, suit: st.bid.suit, m: st.bid.m, by: st.bid.by } : null,
+      minBid: st.stage === 'bid' ? minBid(st) : 0, contre: seat >= 0 && st.turn === seat && canContre(st, seat), seq: st.seq, n: 4, mySeat: seat, phase: st.phase, stage: st.stage, round: st.round, dealer: st.dealer, turn: st.turn, target: st.target,
       up: st.stage === 'bid1' || st.stage === 'bid2' ? st.up : '', trump: st.trump, taker: st.taker, trick: st.trick.slice(), last: st.last, tricks: st.tricks.slice(), pts: st.pts.slice(),
       scores: st.scores.slice(), hang: st.hang, res: st.res, annTeam: st.annTeam,
       hand: seat >= 0 ? st.players[seat].hand.slice() : [], can: seat >= 0 ? legal(st, seat) : [],
@@ -230,7 +296,39 @@
     });
     return tr.length < 3 ? v - 25 : v;
   }
+  // coinche: about how many points would my team make with this trump? (the numbers come from many simulated deals)
+  function expect(hand, T) { return EXP[0] + EXP[1] * handValue(hand, T); }
+  var EXP = [30, 0.9];
+  // what 8 cards are worth against somebody else's trump
+  function defence(hand, T) {
+    var v = 0, tr = hand.filter(function (id) { return suitOf(id) === T; }), has = function (id) { return hand.indexOf(id) >= 0; };
+    if (has(T + 11)) v += 34;
+    if (has(T + 9)) v += tr.length > 1 ? 26 : 10;
+    if (has(T + 1)) v += tr.length > 2 ? 16 : 8;
+    v += tr.length * 4;
+    SUITS.forEach(function (s) { if (s !== T) { if (has(s + 1)) v += 18; if (has(s + 10) && has(s + 1)) v += 10; } });
+    return v;
+  }
+  function bidBot(st, seat, level) {
+    var hand = st.players[seat].hand, b = st.bid, noise = (Math.random() - .5) * (level === 'easy' ? 40 : level === 'hard' ? 6 : 16);
+    var my = teamOf(seat), pb = st.players[(seat + 2) % 4].bid, best = null, bv = -1;
+    if (st.stage === 'sur') return level !== 'easy' && b.seat === seat && expect(hand, b.suit) + noise >= b.v + 34 ? { type: 'sur' } : { type: 'pass' };
+    SUITS.forEach(function (s) {
+      var v = expect(hand, s) + sum(announces(hand)) * .6;
+      // my partner bid this suit: my own strength helps that contract
+      if (pb && pb.suit === s) v = Math.max(v, pb.v - 4 + SUITS.filter(function (x) { return x !== s && hand.indexOf(x + 1) >= 0; }).length * 9 + (hand.indexOf(s + 11) >= 0 ? 16 : 0) + (hand.indexOf(s + 9) >= 0 ? 12 : 0) + (hand.indexOf(s + 1) >= 0 ? 6 : 0));
+      if (v > bv) { bv = v; best = s; }
+    });
+    var top = Math.floor((bv + noise) / 10) * 10, need = minBid(st), partnerHas = b && teamOf(b.seat) === my;
+    if (b && !partnerHas && defence(hand, b.suit) + noise + (b.v - 80) * .8 >= CONTRE) return { type: 'contre' };
+    if (need > 160 || top < need) return { type: 'pass' };
+    if (partnerHas && best !== b.suit && top < need + 10) return { type: 'pass' }; // do not fight my own partner
+    // first bid: near what the hand is worth; later: only just enough
+    return { type: 'bid', v: Math.min(160, b ? need : Math.max(80, Math.min(top - 10, 120))), suit: best };
+  }
+  var CONTRE = 112;
   function botMove(st, seat, level) {
+    if (st.stage === 'bid' || st.stage === 'sur') return bidBot(st, seat, level);
     var hand = st.players[seat].hand, T = st.trump, noise = level === 'easy' ? 26 : level === 'hard' ? 3 : 9;
     if (st.stage !== 'cards') {
       var need = 54 + (Math.random() - .5) * noise;
@@ -278,7 +376,7 @@
   function autoMove(st, seat) { return st.stage === 'cards' ? botMove(st, seat, 'normal') : { type: 'pass' }; }
 
   window.Belote = {
-    createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, autoMove: autoMove,
+    createMatch: createMatch, startRound: startRound, applyMove: applyMove, viewFor: viewFor, botMove: botMove, autoMove: autoMove, minBid: minBid, handValue: handValue, defence: defence, EXP: EXP,
     newDeck: newDeck, legal: legal, announces: announces, winnerOf: winnerOf, points: points, strength: strength, suitOf: suitOf, numOf: numOf, teamOf: teamOf, SUITS: SUITS
   };
 })();

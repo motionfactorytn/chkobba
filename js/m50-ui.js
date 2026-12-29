@@ -636,7 +636,7 @@
         '<button class="btn ghost" id="m5Menu">' + t('menu') + '</button></div>';
       Social.Stats.add('matches');
       // the winner gets 10 coins; every device pays only its own player, once per match
-      if (won && paidSeq !== v.seq) {
+      if (won && paidSeq !== v.seq && !window.OFFLINE_ROOM) {
         paidSeq = v.seq;
         setTimeout(function () {
           Social.Wallet.add(WIN_COINS, 'm50win'); Sfx.coin();

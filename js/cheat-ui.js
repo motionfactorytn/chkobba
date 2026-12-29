@@ -453,7 +453,7 @@
       '<div class="sheet-actions">' + (opts.canNext ? '<button class="btn green" id="cxNext">' + t('playAgain') + '</button>' : '<div class="lobby-wait">' + t('waitHost') + '</div>') +
       '<button class="btn ghost" id="cxMenu">' + t('menu') + '</button></div>';
     Social.Stats.add('matches');
-    if (myPlace && paidSeq !== v.seq) {
+    if (myPlace && paidSeq !== v.seq && !window.OFFLINE_ROOM) {
       paidSeq = v.seq;
       if (myPlace === 1) { Social.Stats.add('wins'); Social.Missions.track('win'); }
       var c = PLACE_COINS[myPlace - 1];

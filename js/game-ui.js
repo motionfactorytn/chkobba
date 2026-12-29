@@ -631,7 +631,7 @@
     if (p.av && /^(https:\/\/|\/\.proxy\/)/.test(p.av)) return '<img class="t-av" alt="" referrerpolicy="no-referrer" src="' + esc(p.av) + '">';
     return '<span class="t-av letter">' + esc((p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</span>';
   }
-  function coinTag(n) { return n ? '<span class="t-coins' + (n < 0 ? ' minus' : '') + '">' + (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + Social.COIN + '</span>' : ''; }
+  function coinTag(n) { return n && !window.OFFLINE_ROOM ? '<span class="t-coins' + (n < 0 ? ' minus' : '') + '">' + (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + Social.COIN + '</span>' : ''; }
   function titlesHtml(v) {
     var list = (v.titles || []).filter(function (x) { return TITLE_ICON[x.id] && v.players[x.seat]; });
     if (!list.length) return '';
@@ -659,6 +659,7 @@
     var mine = (v.titles || []).filter(function (x) { return x.seat === v.mySeat; })[0];
     if (!mine) return;
     setTimeout(function () { titleSound(mine.id); }, 1150); // when the title card pops in
+    if (window.OFFLINE_ROOM) return; // the titles stay, without coins
     var c = titleCoins(mine);
     if (c > 0) setTimeout(function () { earn(c, 'title'); }, 2200);
     if (c < 0) setTimeout(function () {
@@ -672,7 +673,7 @@
   function showMatchResult(v) {
     var won = v.winner === v.myTeam;
     Social.Stats.add('matches');
-    if (Social.isCloud() && window.Cloud && !window.SPECTATING) Cloud.match(won, myMatchChk).catch(function () {}); // account stats + leaderboard (not for spectators)
+    if (Social.isCloud() && window.Cloud && !window.SPECTATING && !window.OFFLINE_ROOM) Cloud.match(won, myMatchChk).catch(function () {}); // account stats + leaderboard (not for spectators)
     myMatchChk = 0;
     if (won) {
       setTimeout(function () { earn(20, 'win'); }, 1200);
@@ -860,6 +861,7 @@
   }
 
   function earn(n, reason) {
+    if (window.OFFLINE_ROOM) return; // no coins in Bluetooth rooms
     Social.Wallet.add(n, reason);
     Sfx.coin();
     if (window.App) App.toast(t('coinsEarned', { n: n }));

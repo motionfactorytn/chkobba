@@ -367,13 +367,13 @@
 
   // How to play: one tab per game (with its card picture), each game explained on its own, and the credits footer
   var RULE_TABS = [
-    { id: 'classic', img: 'assets/ui/tile-chkobba.png', name: 'gChkobba', html: 'rulesHtml' },
-    { id: 'm50', img: 'assets/ui/tile-m50.png', name: 'm5Name', html: 'm5RulesHtml' },
-    { id: 'cheat', img: 'assets/ui/tile-cheat.png', name: 'cxName', html: 'cxRulesHtml' }
+    { id: 'classic', img: 'assets/ui/tile-chkobba.png', name: 'gChkobba' },
+    { id: 'm50', img: 'assets/ui/tile-m50.png', name: 'm5Name' },
+    { id: 'cheat', img: 'assets/ui/tile-cheat.png', name: 'cxName' }
   ];
   var BEHIM_ON = true, RAMI_ON = true; // both games are shown everywhere (site, itch.io, Discord, app); false hides one
-  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName', html: 'bhRulesHtml' });
-  if (RAMI_ON) RULE_TABS.push({ id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName', html: 'rmRulesHtml' });
+  if (BEHIM_ON) RULE_TABS.push({ id: 'behim', img: 'assets/ui/tile-behim.png', name: 'bhName' });
+  if (RAMI_ON) RULE_TABS.push({ id: 'rami', img: 'assets/ui/tile-rami.png', name: 'rmName' });
   /* OUNA is being tried out: Discord and the owner's own computer only (the Android app also runs on "localhost", so it is
      left out by name). To show it everywhere: OUNA_ALL = true. */
   var OUNA_ALL = true;
@@ -381,27 +381,27 @@
   /* BELOTE: tried out in the same places as OUNA. To show it everywhere: BELOTE_ALL = true. */
   var BELOTE_ALL = true;
   var BELOTE_ON = BELOTE_ALL || !!window.IN_DISCORD || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()));
-  if (BELOTE_ON) RULE_TABS.push({ id: 'belote', img: 'assets/ui/tile-belote.png', name: 'blName', html: 'blRulesHtml' });
-  if (OUNA_ON) RULE_TABS.push({ id: 'ouna', img: 'assets/ui/tile-ouna.png', name: 'unName', html: 'unRulesHtml' });
+  if (BELOTE_ON) RULE_TABS.push({ id: 'belote', img: 'assets/ui/tile-belote.png', name: 'blName' });
+  if (OUNA_ON) RULE_TABS.push({ id: 'ouna', img: 'assets/ui/tile-ouna.png', name: 'unName' });
   var DISCORD_INVITE = 'https://discord.gg/WxdVM9mt6w';
   var DISCORD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18.1a19.8 19.8 0 0 0 6 3l1.3-2.1a12.7 12.7 0 0 1-2-1l.5-.4a14.1 14.1 0 0 0 12 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.2-.9-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>';
-  function openRules(tab) {
-    var cur = RULE_TABS.filter(function (x) { return x.id === tab; })[0] || RULE_TABS[0];
-    Modal.open('<h2>' + t('howTo') + '</h2>' +
-      '<div class="rule-tabs">' + RULE_TABS.map(function (x) {
-        return '<button type="button" class="rule-tab' + (x === cur ? ' on' : '') + '" data-rt="' + x.id + '"><img alt="" src="' + x.img + '"><span>' + t(x.name) + '</span></button>';
+  function openRules() { // the games: tap one and learn it by playing (js/tuto.js)
+    var seen = Tuto.learned();
+    Modal.open('<h2>' + t('howTo') + '</h2><p class="sheet-note">' + t('ttPick') + '</p>' +
+      '<div class="rule-tabs tuto-tabs">' + RULE_TABS.map(function (x) {
+        return '<button type="button" class="rule-tab" data-rt="' + x.id + '"><img alt="" src="' + x.img + '"><span>' + t(x.name) + '</span>' + (seen[x.id] ? '<i class="rt-ok">✓</i>' : '') + '</button>';
       }).join('') + '</div>' +
-      '<div class="rules rule-body" data-game="' + cur.id + '"><h3 class="rule-title">' + t(cur.name) + '</h3>' + t(cur.html) + '</div>' +
       '<div class="rule-credits"><div class="rc-by">' + t('madeBy') + ' <b>Motion Factory</b></div>' +
       '<button type="button" class="rc-discord" id="btnDiscordInvite">' + DISCORD_SVG + '<span>' + t('joinDiscord') + '</span></button></div>' +
       '<div class="sheet-actions"><button class="btn green" data-close>' + t('close') + '</button></div>', {
       wide: true, cls: 'rules-sheet',
       onMount: function (sh) {
-        sh.querySelectorAll('[data-rt]').forEach(function (b) { b.onclick = function () { Sfx.click(); openRules(b.dataset.rt); }; });
+        sh.querySelectorAll('[data-rt]').forEach(function (b) { b.onclick = function () { Sfx.unlock(); Sfx.click(); Tuto.open(b.dataset.rt, openRules); }; });
         sh.querySelector('#btnDiscordInvite').onclick = function () { Sfx.click(); if (window.Cloud && Cloud.openExternal) Cloud.openExternal(DISCORD_INVITE); else window.open(DISCORD_INVITE, '_blank', 'noopener'); };
       }
     });
   }
+  Tuto.onPlay = function (g) { selectMode(g); show('modes'); goMode(); }; // the end of a lesson: play that game
 
   /* ---------- sessions ---------- */
   var solo = null, room = null, guest = null;
@@ -423,7 +423,92 @@
     if (solo) { solo.destroy(); solo = null; }
     if (room) { room.close(); room = null; }
     if (guest) { guest.close(); guest = null; }
+    offlineRoom(false);
   }
+
+  /* ---------- playing without internet (Bluetooth, js/nearby.js): Android app only ---------- */
+  // no gifts, emotes, music or coins while such a room is open
+  function offlineRoom(on) { window.OFFLINE_ROOM = on; document.body.classList.toggle('offline-room', on); }
+
+  function openNearby() { Online.open('near'); }
+  // the Bluetooth tab of the "Live games" window
+  function nearbyPane(sh) {
+    var ok = NearbyRooms.supported();
+    sh.innerHTML = '<div class="bt-pane"><p class="sheet-note">' + t('btNote') + '</p>' +
+      (ok ? '<div class="field"><label>' + t('yourName') + '</label><input class="input" id="btName" maxlength="16" autocomplete="off" value="' + esc(S.name || '') + '"></div>' +
+        '<div class="bt-two"><button type="button" class="bt-big host" id="btHost"><i>📱</i><b>' + t('btCreate') + '</b><small>' + t('btCreateSub') + '</small></button>' +
+        '<button type="button" class="bt-big join" id="btJoin"><i>🔍</i><b>' + t('btJoin') + '</b><small>' + t('btJoinSub') + '</small></button></div>' +
+        '<div class="err" id="btErr"></div>'
+        : '<p class="bt-only">📱 ' + t('btOnlyApp') + '</p>') +
+      '<p class="sheet-note bt-rule">' + t('btNoExtras') + '</p></div>';
+        if (!ok) return;
+        function go(next) {
+          return function () {
+            Sfx.unlock(); Sfx.click();
+            var inp = sh.querySelector('#btName'), n = inp.value.trim().slice(0, 16);
+            if (!n) { inp.focus(); inp.style.boxShadow = 'inset 0 0 0 2px #ee5a3f'; return; }
+            S.name = n; save(); refreshMenu();
+            var err = sh.querySelector('#btErr'); err.innerHTML = '<div class="spinner"></div>' + t('btPreparing');
+            NearbyRooms.prepare().then(function () { if (document.body.contains(err)) next(); }, function (k) { err.textContent = t(k); });
+          };
+        }
+        sh.querySelector('#btHost').onclick = go(nearbyCreate);
+        sh.querySelector('#btJoin').onclick = go(nearbyJoin);
+  }
+  // 1. choose the game and the players, then the room opens
+  function nearbyCreate() {
+    var games = ['classic', 'm50', 'cheat'].concat(BEHIM_ON ? ['behim'] : [], RAMI_ON ? ['rami'] : [], BELOTE_ON ? ['belote'] : [], OUNA_ON ? ['ouna'] : []), g = games[0], n = 2;
+    (function draw() {
+      var ps = g === 'cheat' || g === 'belote' ? [4] : g === 'behim' ? [3, 4, 5] : g === 'ouna' ? [3, 4, 5, 6] : [2, 4];
+      if (ps.indexOf(n) < 0) n = ps[0];
+      Modal.open('<h2>' + BT_ICON + ' ' + t('btCreate') + '</h2><div class="ol-games">' + games.map(function (v) {
+        return '<button type="button" class="ol-gbtn ol-v-' + v + (v === g ? ' on' : '') + '" data-g="' + v + '"><img alt="" src="assets/ui/' + Online.GAME_IMG[v] + '.png"><span>' + t(Online.GAMES[v]) + '</span></button>'; }).join('') + '</div>' +
+        '<div class="field"><label>' + t('m5Players') + '</label><div class="seg">' + ps.map(function (x) { return '<button type="button" data-n="' + x + '"' + (x === n ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div>' +
+        '<div class="sheet-actions"><button class="btn green" id="btGo">' + t('btOpenRoom') + '</button><button class="btn ghost" id="btBack">' + t('back') + '</button></div>', {
+        cls: 'play-sheet online-create',
+        onMount: function (sh) {
+          sh.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { Sfx.click(); g = b.dataset.g; draw(); }; });
+          sh.querySelectorAll('[data-n]').forEach(function (b) { b.onclick = function () { Sfx.click(); n = +b.dataset.n; draw(); }; });
+          sh.querySelector('#btBack').onclick = function () { Sfx.click(); openNearby(); };
+          sh.querySelector('#btGo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); createRoom(null, null, g, { nearby: true, mode: n }); };
+        }
+      });
+    })();
+  }
+  // 2. the rooms of the phones around, tap one to join
+  function nearbyJoin() {
+    var rooms = [], shown = null, busy = false;
+    function row(r) {
+      return '<button type="button" class="bt-room ol-v-' + r.variant + '" data-id="' + esc(r.id) + '"' + (r.same ? '' : ' disabled') + '><img alt="" src="assets/ui/' + (Online.GAME_IMG[r.variant] || 'tile-play') + '.png">' +
+        '<span><b>' + esc(r.host) + '</b><small>' + (r.same ? t(Online.GAMES[r.variant] || 'play') : t('verDiff')) + '</small></span><em>' + t('btEnter') + '</em></button>';
+    }
+    function draw() {
+      if (!shown || !document.body.contains(shown) || busy) return;
+      shown.innerHTML = rooms.map(row).join('') + '<div class="bt-look"><div class="spinner"></div>' + t(rooms.length ? 'btMore' : 'btLooking') + '</div>' +
+        (rooms.length ? '' : '<ol class="bt-steps"><li>' + t('btStep1') + '</li><li>' + t('btStep2') + '</li><li>' + t('btStep3') + '</li></ol>');
+      shown.querySelectorAll('[data-id]').forEach(function (b) { b.onclick = function () { pick(rooms.filter(function (r) { return r.id === b.dataset.id; })[0]); }; });
+    }
+    function pick(r) {
+      if (busy || !r) return; busy = true;
+      Sfx.unlock(); Sfx.click(); NearbyRooms.stopScan();
+      shown.innerHTML = '<div class="bt-look"><div class="spinner"></div>' + t('btConnecting', { name: esc(r.host) }) + '</div>';
+      joinRoom(r.code, function (k) { busy = false; toast(t(k)); nearbyJoin(); }, { nearby: r.id });
+    }
+    cleanup();
+    Modal.open('<h2>' + BT_ICON + ' ' + t('btJoin') + '</h2><div class="bt-list" id="btList"></div><div class="sheet-actions"><button class="btn ghost" id="btBack">' + t('back') + '</button></div>', {
+      cls: 'play-sheet bt-sheet', dismissible: false,
+      onMount: function (sh) {
+        shown = sh.querySelector('#btList'); draw();
+        sh.querySelector('#btBack').onclick = function () { Sfx.click(); cleanup(); NearbyRooms.stop(); openNearby(); };
+        NearbyRooms.scan(function (r) {
+          rooms = rooms.filter(function (x) { return x.id !== r.id && (r.lost || x.code !== r.code); });
+          if (!r.lost) { rooms.push(r); Sfx.click(); }
+          draw();
+        }).catch(function () { if (document.body.contains(shown)) shown.innerHTML = '<div class="err">' + t('btNo') + '</div>'; });
+      }
+    });
+  }
+  var BT_ICON = '<svg class="bt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7l12 10-6 5V2l6 5L6 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 
   /* a public room full of real people starts by itself after a short countdown (the start button stays for earlier) */
   var autoT = 0, autoN = 0;
@@ -525,9 +610,7 @@
         sh.querySelector('#m5Friends').onclick = function () { Sfx.unlock(); Sfx.click(); openM50Friend(); };
         sh.querySelector('#m5HowTo').onclick = function (e) {
           e.preventDefault();
-          Modal.open('<h2>' + t('m5Name') + '</h2><div class="rules">' + t('m5RulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="m5Back">' + t('ok') + '</button></div>', {
-            wide: true, onMount: function (s2) { s2.querySelector('#m5Back').onclick = openM50; }
-          });
+          Sfx.click(); Tuto.open('m50', openM50);
         };
       }
     });
@@ -630,9 +713,7 @@
         sh.querySelector('#cxFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openCheatFriend(); };
         sh.querySelector('#cxHowTo').onclick = function (e) {
           e.preventDefault();
-          Modal.open('<h2>' + t('cxName') + '</h2><div class="rules">' + t('cxRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="cxBack">' + t('ok') + '</button></div>', {
-            wide: true, onMount: function (s2) { s2.querySelector('#cxBack').onclick = openCheat; }
-          });
+          Sfx.click(); Tuto.open('cheat', openCheat);
         };
       }
     });
@@ -704,9 +785,7 @@
         sh.querySelector('#rmFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openRamiFriend(); };
         sh.querySelector('#rmHowTo').onclick = function (e) {
           e.preventDefault();
-          Modal.open('<h2>' + t('rmName') + '</h2><div class="rules">' + t('rmRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="rmBack">' + t('ok') + '</button></div>', {
-            wide: true, onMount: function (s2) { s2.querySelector('#rmBack').onclick = openRami; }
-          });
+          Sfx.click(); Tuto.open('rami', openRami);
         };
       }
     });
@@ -778,9 +857,7 @@
         sh.querySelector('#bhFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openBehimFriend(); };
         sh.querySelector('#bhHowTo').onclick = function (e) {
           e.preventDefault();
-          Modal.open('<h2>' + t('bhName') + '</h2><div class="rules">' + t('bhRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="bhBack">' + t('ok') + '</button></div>', {
-            wide: true, onMount: function (s2) { s2.querySelector('#bhBack').onclick = openBehim; }
-          });
+          Sfx.click(); Tuto.open('behim', openBehim);
         };
       }
     });
@@ -856,9 +933,7 @@
         sh.querySelector('#unFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openOunaFriend(); };
         sh.querySelector('#unHowTo').onclick = function (e) {
           e.preventDefault();
-          Modal.open('<h2>' + t('unName') + '</h2><div class="rules">' + t('unRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="unBack">' + t('ok') + '</button></div>', {
-            wide: true, onMount: function (s2) { s2.querySelector('#unBack').onclick = openOuna; }
-          });
+          Sfx.click(); Tuto.open('ouna', openOuna);
         };
       }
     });
@@ -921,23 +996,24 @@
 
   /* ---------- BELOTE (بيلوت), always 4 players in two teams ---------- */
   function BL_GOALS() { return [{ v: 501, l: '501' }, { v: 1001, l: '1001' }]; }
+  function BL_RULES() { return [{ v: 'coinche', l: t('blRuleCo') }, { v: 'classic', l: t('blRuleCl') }]; }
   function openBelote() {
     var html = '<h2>' + t('blName') + '</h2><p class="sheet-note">' + t('blDesc') + '</p>' +
+      '<div class="field"><label>' + t('blRuleLabel') + '</label>' + seg('blr', BL_RULES(), S.blr === 'classic' ? 'classic' : 'coinche') + '</div>' +
       '<div class="field"><label>' + t('m5Target') + '</label>' + seg('blt', BL_GOALS(), S.blt === 1001 ? 1001 : 501) + '</div>' +
       '<div class="field"><label>' + t('difficulty') + '</label>' + seg('level', [{ v: 'easy', l: t('easy') }, { v: 'normal', l: t('normal') }, { v: 'hard', l: t('hard') }], S.level) + '</div>' +
       '<div class="sheet-actions"><button class="btn green" id="blSolo">' + t('vsComputer') + '</button><button class="btn" id="blFriends">' + t('m5Friends') + '</button></div>' +
       '<p class="sheet-note"><a href="#" id="blHowTo">' + t('howTo') + '</a></p>';
     Modal.open(html, { cls: 'play-sheet',
       onMount: function (sh) {
+        wireSeg(sh, 'blr', function (v) { S.blr = v === 'classic' ? 'classic' : 'coinche'; save(); });
         wireSeg(sh, 'blt', function (v) { S.blt = v === 1001 ? 1001 : 501; save(); });
         wireSeg(sh, 'level', function (v) { S.level = v; save(); });
         sh.querySelector('#blSolo').onclick = function () { Sfx.unlock(); Sfx.click(); Modal.close(); startBeloteSolo(); };
         sh.querySelector('#blFriends').onclick = function () { Sfx.unlock(); Sfx.click(); openBeloteFriend(); };
         sh.querySelector('#blHowTo').onclick = function (e) {
           e.preventDefault();
-          Modal.open('<h2>' + t('blName') + '</h2><div class="rules">' + t('blRulesHtml') + '</div><div class="sheet-actions"><button class="btn green" id="blBack">' + t('ok') + '</button></div>', {
-            wide: true, onMount: function (s2) { s2.querySelector('#blBack').onclick = openBelote; }
-          });
+          Sfx.click(); Tuto.open('belote', openBelote);
         };
       }
     });
@@ -948,7 +1024,7 @@
     var me = window.Cloud && Cloud.user && Cloud.user(), n = 4;
     var seats = [{ name: playerName(), kind: 'local', uid: (window.Cloud && Cloud.uid()) || null, av: (me && me.avatar) || '' }];
     for (var i = 1; i < n; i++) seats.push({ name: names[i], kind: 'bot' });
-    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.Belote, target: S.blt === 1001 ? 1001 : 501 });
+    solo = new Session.HostGame({ mode: n, seats: seats, level: S.level, engine: window.Belote, rule: S.blr === 'classic' ? 'classic' : 'coinche', target: S.blt === 1001 ? 1001 : 501 });
     BeloteUI.attach(solo, { canNext: true, onLeave: toMenu });
     show('game');
     solo.start();
@@ -979,9 +1055,10 @@
   function renderBeloteLobby(st, c) {
     if (st.isHost && room) {
       c.innerHTML = '<div class="m5-lobby-tag bl-tag">' + t('blName') + '</div>' +
-        '<p class="sheet-note">' + t('blTeams') + '</p><div class="field"><label>' + t('m5Target') + '</label>' + seg('blt', BL_GOALS(), st.target === 1001 ? 1001 : 501) + '</div>' +
+        '<p class="sheet-note">' + t('blTeams') + '</p><div class="field"><label>' + t('blRuleLabel') + '</label>' + seg('blr', BL_RULES(), st.rule === 'classic' ? 'classic' : 'coinche') + '</div><div class="field"><label>' + t('m5Target') + '</label>' + seg('blt', BL_GOALS(), st.target === 1001 ? 1001 : 501) + '</div>' +
         '<button class="btn green wide" id="btnStartOnline"' + (room.canStart() ? '' : ' disabled') + '>' + t('start') + '</button>' +
         (room.canStart() ? '<div class="lobby-wait">' + t('m5BotsFill') + '</div>' : '<div class="lobby-wait">' + t('needFriend') + '</div>');
+      wireSeg(c, 'blr', function (v) { room.setRule(v); });
       wireSeg(c, 'blt', function (v) { room.setTarget(v === 1001 ? 1001 : 501); });
       c.querySelector('#btnStartOnline').onclick = function () {
         Sfx.unlock(); Sfx.click();
@@ -992,7 +1069,7 @@
         game.start();
       };
     } else {
-      c.innerHTML = '<div class="m5-lobby-tag bl-tag">' + t('blName') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' + t('blTeams') + '<br>' + t('m5Target') + ': <bdi dir="ltr">' + (st.target === 1001 ? 1001 : 501) + '</bdi></small></div>';
+      c.innerHTML = '<div class="m5-lobby-tag bl-tag">' + t('blName') + '</div><div class="lobby-wait"><div class="spinner"></div>' + t('waitHost') + '<br><small>' + t('blTeams') + '<br><b>' + t(st.rule === 'classic' ? 'blRuleCl' : 'blRuleCo') + '</b><br>' + t('m5Target') + ': <bdi dir="ltr">' + (st.target === 1001 ? 1001 : 501) + '</bdi></small></div>';
     }
   }
 
@@ -1057,8 +1134,10 @@
 
   // fixedCode + onTaken: Discord voice-channel room — if someone already hosts it, onTaken() joins instead.
   function createRoom(fixedCode, onTaken, variant, opts) {
-    if (!needPeer()) return;
+    var near = !!(opts && opts.nearby);
+    if (!near && !needPeer()) return;
     cleanup();
+    if (near) offlineRoom(true);
     var r = room = new Session.HostRoom(playerName(), fixedCode, variant, opts);
     // public room: somebody asks to come in, I let them in or not
     r.on('request', function (req) {
@@ -1079,12 +1158,14 @@
     r.on('lobby', function (st) { renderLobby(st); autoStart(st); });
     r.on('joined', joinShow);
     r.on('net', function (ok) { if (room === r) netBar(ok); });
-    r.on('error', function (err) { if (window.chkLog) window.chkLog('createRoom err: ' + (err && (err.message || err.type) || err)); toast(t('netError')); toMenu(); });
+    r.on('error', function (err) { if (window.chkLog) window.chkLog('createRoom err: ' + (err && (err.message || err.type) || err)); toast(t(near ? 'btNo' : 'netError')); toMenu(); });
   }
 
   function joinRoom(code, onErr, opts) {
-    if (!needPeer()) return;
+    var near = !!(opts && opts.nearby);
+    if (!near && !needPeer()) return;
     cleanup();
+    if (near) offlineRoom(true);
     var g = guest = new Session.GuestGame(code, playerName(), opts);
     // public room: wait until the host lets me in
     g.on('waitOk', function () {
@@ -1220,6 +1301,7 @@
   function lobbyExtras(st, c) {
     if (st.isPublic) c.insertAdjacentHTML('afterbegin', '<div class="ol-pubtag">🌐 ' + t('olPublicRoom') + '</div>');
     if (st.isPublic && allHuman(st)) c.insertAdjacentHTML('beforeend', '<div class="ol-auto" id="lobbyAuto">' + t('olAutoSoon') + '</div>');
+    $('nearHint').innerHTML = window.OFFLINE_ROOM ? (st.isHost ? '<b>' + BT_ICON + ' ' + t('btVisible', { name: esc(playerName()) }) + '</b><span>' + t('btTell') + '</span>' : '<b>' + BT_ICON + ' ' + t('btConnected') + '</b><span>' + t('btStay') + '</span>') : '';
     $('btnInviteFriend').hidden = !(st.isHost && room); // only the host can let friends straight in
   }
 
@@ -1324,7 +1406,7 @@
     if (m) openFriend(m[1].toUpperCase());
   }
 
-  window.App = { toast: toast, show: show, openSettings: function () { openSettings(); }, checkNotices: checkNotices,
+  window.App = { nearbyPane: nearbyPane, btIcon: BT_ICON, toast: toast, show: show, openSettings: function () { openSettings(); }, checkNotices: checkNotices,
     behimOn: BEHIM_ON, ramiOn: RAMI_ON, ounaOn: OUNA_ON, beloteOn: BELOTE_ON,
     signIn: function () { if (window.IN_DISCORD) Cloud.discordSignIn(); else Cloud.signIn().catch(loginError); },
     // Online window: create a public room / ask to join one / join a friend's room from an invitation

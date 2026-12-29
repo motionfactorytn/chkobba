@@ -449,7 +449,7 @@
       '<div class="sheet-actions">' + (opts.canNext ? '<button class="btn green" id="unNext">' + t('playAgain') + '</button>' : '<div class="lobby-wait">' + t('waitHost') + '</div>') +
       '<button class="btn ghost" id="unMenu">' + t('menu') + '</button></div>';
     if (doneSeq !== v.seq) { doneSeq = v.seq; Social.Stats.add('matches'); }
-    if (place >= 0 && COINS[place] && paidSeq !== v.seq && !window.SPECTATING) {
+    if (place >= 0 && COINS[place] && paidSeq !== v.seq && !window.SPECTATING && !window.OFFLINE_ROOM) {
       paidSeq = v.seq;
       if (place === 0) { Social.Stats.add('wins'); Social.Missions.track('win'); }
       setTimeout(function () { Social.Wallet.add(COINS[place], 'ouna' + (place + 1)); Sfx.coin(); if (window.App) App.toast('🪙 +' + COINS[place]); }, 1200);
@@ -487,7 +487,7 @@
       s.on('gift', showGift);
       s.on('spec', Spect.setCount);
       s.on('toast', function (k, vars) { if (window.App) App.toast(t(k, vars)); });
-      Music.match(true);
+      Music.match('ouna');
     },
     push: push,
     detach: function () {
